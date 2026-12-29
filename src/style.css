@@ -1131,3 +1131,51 @@ kbd {
   right: auto !important;
   bottom: 105px !important;
 }
+
+/* Bigger arsenal: three compact columns. */
+.grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.item {
+  height: 122px;
+  gap: 1px;
+  font-size: 15px;
+  padding: 4px;
+  text-align: center;
+  line-height: 1.15;
+}
+.item canvas {
+  width: 60px;
+  height: 60px;
+}
+.item b {
+  font-size: 13px;
+}
+.item.sealed canvas {
+  filter: brightness(0) opacity(0.62);
+}
+.item.sealed {
+  color: #b9ad9a;
+  border-style: dashed;
+}
+.nav .long {
+  font-size: 18px;
+}
+.trophy {
+  color: #ffd58c;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.trophy svg {
+  width: 22px;
+  flex: none;
+}
+#ui:not(:has(.nextmission)) .inspect {
+  left: 246px;
+  top: auto;
+  bottom: 39px;
+  z-index: 4;
+}

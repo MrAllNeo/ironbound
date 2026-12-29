@@ -29,9 +29,31 @@ const point = [
   [0.8, 24, 24, 1.48, 4, 0.076, 7],
   [1, 44, 26, 0.61, 0, 0, 0],
 ]
+// Two hands, long hang time behind the back, then the whole body follows it down.
+const slam = [
+  [0, 44, 26, 0.61, 0, 0, 0],
+  [0.2, 24, -30, -0.7, -7, -0.13, 5],
+  [0.36, -4, -58, -1.62, -14, -0.27, 2],
+  [0.43, 14, -56, -1.05, -5, -0.12, 0],
+  [0.52, 62, 14, 1.72, 17, 0.36, 18],
+  [0.6, 55, 42, 2.18, 20, 0.44, 25],
+  [0.78, 48, 44, 2.14, 15, 0.33, 20],
+  [1, 44, 26, 0.61, 0, 0, 0],
+]
+// Reaping sweep: wide, level and dragged back towards the body.
+const sweep = [
+  [0, 44, 26, 0.61, 0, 0, 0],
+  [0.18, 22, 6, -0.35, -7, -0.12, 7],
+  [0.32, -10, -20, -1.34, -13, -0.22, 13],
+  [0.43, 34, -26, 0.15, 0, 0.02, 11],
+  [0.52, 66, 4, 1.42, 14, 0.22, 12],
+  [0.63, 46, 34, 2.2, 11, 0.2, 15],
+  [0.8, 22, 36, 2.02, 2, 0.05, 9],
+  [1, 44, 26, 0.61, 0, 0, 0],
+]
 const clamp = (x) => Math.max(0, Math.min(1, x))
 export function poseAt(k, t) {
-  let keys = k === 2 ? point : k === 1 ? low : high,
+  let keys = [high, low, point, slam, sweep][k] || high,
     i = 1
   while (i < keys.length - 1 && keys[i][0] < t) i++
   const b = keys[i],

@@ -1,3 +1,4 @@
+import { items, trophies, towerTrophy } from './items.js'
 export const maps = [
   'Günbatımı Hisarı',
   'Demir Ocağı',
@@ -44,42 +45,23 @@ export const allies = ['Mira', 'Toran', 'Ekin', 'Bora']
 export const roles = ['Okçu', 'Kalkan ustası', 'Mızrakçı', 'Baltacı']
 export const slot = ['Silah', 'Zırh', 'Miğfer', 'Yay']
 // Stable ids also let old saves and ally loadouts use the same compact inventory.
-export const itemNames = {
-  0: 'Kılıç',
-  1: 'Balta',
-  3: 'Mızrak',
-  5: 'Hançer',
-  8: 'Deri zırh',
-  9: 'Çelik zırh',
-  13: 'Miğfer',
-  16: 'Başlık',
-  17: 'Kısa yay',
-  18: 'Uzun yay',
-}
-export const catalog = Object.keys(itemNames).map(Number)
+export const itemNames = Object.fromEntries(Object.entries(items).map(([id, v]) => [id, v.name]))
+export const catalog = Object.keys(items).map(Number)
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 export const type = (id) => id
-export const category = (id) => (id < 8 ? 0 : id < 13 ? 1 : id < 17 ? 2 : 3)
+export const category = (id) => items[id].slot
 export const itemName = (id) => itemNames[id]
-export const cost = (id) => 65 + 15 * (id % 5)
-const arms = {
-  0: [25, 0.39, 107],
-  1: [34, 0.53, 105],
-  3: [22, 0.43, 147],
-  5: [17, 0.26, 86],
-}
+export const cost = (id) => items[id].price
 export const itemStat = (id, s) => {
   const t = Math.min(4, chapter(s.cleared)),
-    u = s.up[id] || 0
-  if (arms[id]) {
-    const [damage, rate, reach] = arms[id]
-    return { atk: damage + t * 6 + u * 3, rate, reach }
-  }
-  if (id === 8 || id === 9)
-    return { hp: (id === 8 ? 32 : 55) + t * 17 + u * 8, speed: id === 8 ? 292 : 261 }
-  if (id === 13 || id === 16)
-    return { hp: (id === 13 ? 15 : 8) + t * 7 + u * 4, stamina: (id === 13 ? 15 : 25) + t * 4 + u * 3 }
-  return { atk: (id === 17 ? 18 : 28) + t * 5 + u * 3, rate: id === 17 ? 0.52 : 0.75 }
+    u = s.up[id] || 0,
+    v = items[id]
+  // Upgrades scale with the item, so a forged weapon really outpaces the enemy.
+  if (v.slot === 0)
+    return { atk: v.damage + t * 6 + Math.round(v.damage * 0.2 * u), rate: v.rate, reach: v.reach }
+  if (v.slot === 1) return { hp: v.hp + t * 17 + u * 10, speed: v.speed }
+  if (v.slot === 2) return { hp: v.hp + t * 7 + u * 5, stamina: v.stamina + t * 4 + u * 4 }
+  return { atk: v.damage + t * 5 + Math.round(v.damage * 0.2 * u), rate: v.rate }
 }
 export function heroStats(s) {
   const [w, a, h, b] = s.gear.map((i) => itemStat(i, s))
@@ -114,6 +96,7 @@ export const statsText = (i, s) =>
 // Regional duplicates collapse into one item. Keep the highest upgrade and
 // reimburse the ore spent on other copies, plus their former gold value.
 const legacy = [0, 1, 1, 3, 0, 5, 0, 3, 8, 9, 8, 9, 9, 13, 13, 13, 16, 17, 18, 18]
+const legacyCost = (id) => 65 + 15 * (id % 5)
 export function migrate(s) {
   if (s.inventoryVersion === 2) return s
   const convert = (id) => legacy[id % 20]
@@ -131,7 +114,7 @@ export function migrate(s) {
     const old = up[target] || 0,
       level = s.up[id] || 0
     if (owned.has(target)) {
-      s.coins += cost(id) + 90 * Math.floor(id / 20)
+      s.coins += legacyCost(id) + 90 * Math.floor(id / 20)
       s.ore += spent(Math.min(old, level))
     }
     if (level > old) up[target] = level
@@ -175,7 +158,14 @@ export function load() {
   try {
     Object.assign(s, JSON.parse(localStorage.getItem(key) || '{}'))
   } catch {}
-  return migrate(s)
+  return grant(migrate(s))
+}
+// Trophies earned before this version, or after a tower run, arrive without replaying.
+export function grant(s) {
+  for (const [n, id] of Object.entries(trophies))
+    if (n < s.cleared && !s.owned.includes(id)) s.owned.push(id)
+  if (s.best >= towerTrophy.floor && !s.owned.includes(towerTrophy.item)) s.owned.push(towerTrophy.item)
+  return s
 }
 export function save(s) {
   try {
@@ -198,20 +188,25 @@ export function reward(s, n, r) {
       : Math.min(30, r.kills * 5)
   const ore = r.won ? (endless ? 1 : bossFight ? 5 : 2) : 0
   if (s.expert) coins = Math.floor(coins * 1.6)
+  if (s.gear[2] === 15) coins = Math.floor(coins * 1.2)
   s.coins += coins
   s.ore += ore
+  const prize = first ? trophies[n] : endless && r.won && r.floor >= towerTrophy.floor ? towerTrophy.item : undefined
+  const loot = prize != null && !s.owned.includes(prize) ? prize : undefined
   if (endless && r.won) s.best = Math.max(s.best, r.floor)
   if (!endless && r.won) {
     const rec = s.expert ? s.elite : s.records
     rec[n] = Math.max(rec[n] || 0, stars)
     if (first) s.cleared++
   }
+  grant(s)
   const result = {
     coins,
     ore,
     stars,
     first,
     won: r.won,
+    loot,
     end: endless,
     n,
     floor: r.floor,

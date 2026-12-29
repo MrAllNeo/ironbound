@@ -1,3 +1,4 @@
+import { spanFor } from './moves.js'
 // Entries describe a sector from left to right. A sentry keeps the high ground,
 // a skirmisher retreats on foot. Archery trials never spawn melee enemies.
 const fronts = [
@@ -94,7 +95,12 @@ export function deploy(b, z) {
     a.wake = false
     if (!a.boss) {
       a.atk *= mode === 0 ? 0.79 : mode === 2 ? 0.78 : 0.86
-      a.gear[0] = { scout: 0, spear: 3, axe: 1, flank: 5, captain: 0 }[style] ?? 0
+      // Later regions bring heavier arms, so a trophy is seen in use before it is won.
+      const late = b.region > 1
+      a.gear[0] =
+        { scout: late && i % 2 ? 4 : 0, spear: 3, axe: late && i % 2 ? 2 : 1, flank: 5, captain: late ? 6 : 0 }[
+          style
+        ] ?? 0
     }
     if (a.bow || style === 'flank') {
       const choices = low.filter((p) => !used.has(p))
@@ -167,8 +173,8 @@ export function defend(b, a, dt, r, dy) {
     a.block = true
     a.vx = a.dir * (r > 105 ? a.speed * 0.84 : 0)
     if (a.braceTime <= 0 && r < a.reach + 26) {
-      a.wind = a.windMax = 0.34
       a.heavy = 1
+      a.wind = a.windMax = 0.34 + 0.3 * spanFor(a, true)
       a.block = false
     }
     return true

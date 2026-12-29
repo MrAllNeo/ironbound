@@ -24,7 +24,8 @@ import {
   reward,
   clamp,
 } from './data'
-import { faces, squadGear, talents as weaponPerks, armorTraits } from './moves'
+import { faces, squadGear } from './moves'
+import { items, trophies, whereFrom, bossArmor, bossWeapon } from './items'
 import { warrior, portrait, itemArt, images } from './art'
 import { icon, crest } from './icons'
 import { paint, menu, clear, aimWorld } from './render'
@@ -162,7 +163,7 @@ function model(set, face, helmet, bow = false, x = 619) {
     x,
     y: 573,
     dir: 1,
-    z: bow ? 2.05 : type(set[0]) === 3 ? 1.98 : 2.22,
+    z: bow ? 2.05 : [3, 7].includes(set[0]) ? 1.98 : set[0] === 6 ? 2.08 : 2.22,
     pose: true,
     gear: set,
     face,
@@ -199,7 +200,7 @@ function title() {
  ${s.gear.map((id, i) => btn('slot' + i, `<canvas data-item="${id}" width="120" height="120"></canvas><span><small>${slot[i]}</small>${itemNames[type(id)]}${s.up[id] ? ' +' + s.up[id] : ''}</span>${icon('next')}`, '', 'slot')).join('')}
  <div class="power">${icon('shield')} ${stat.hp} Can ${icon('sword')} ${stat.atk} Hasar</div></section>
  <div class="portraits">${Array.from({ length: 6 }, (_, i) => `<button data-go="face${i}" aria-label="Savaşçı ${i + 1}" class="${s.face === i ? 'chosen' : ''}"><canvas data-face="${i}" width="120" height="120"></canvas></button>`).join('')}</div>
- <div class="foot">${icon('shield')} SLOPS STUDIO　·　3.2</div><button class="foot right" data-go="help">${icon('book')} NASIL OYNANIR?</button>`
+ <div class="foot">${icon('shield')} SLOPS STUDIO　·　3.3</div><button class="foot right" data-go="help">${icon('book')} NASIL OYNANIR?</button>`
   )
   model(s.gear, s.face, s.helmet)
   paintIcons()
@@ -268,12 +269,18 @@ function miniatures(t) {
         soldier(378, 320, 1.31, 4, 3, 8, -1)
         soldier(252, 385, 1.66, s.face, 0, 9)
       }
-      if (i === 5) soldier(274, 443, 1.87, 5, [0, 1, 3, 1, 0][t], 9, -1, false, true)
+      if (i === 5) soldier(274, 443, 1.87, 5, bossWeapon[t], bossArmor[t], -1, false, true)
     })
   paint()
   images.slice(1, 7).forEach((im) => {
     if (!im.naturalWidth) im.addEventListener('load', paint, { once: true })
   })
+}
+function trophyLine(n) {
+  const id = trophies[n]
+  if (id == null) return ''
+  const mine = s.owned.includes(id)
+  return `<p class="trophy">${icon(mine ? 'check' : 'gem')} Ganimet: ${itemName(id)}${mine ? ' · Senin' : ''}</p>`
 }
 function campaign() {
   battle = null
@@ -305,7 +312,7 @@ function campaign() {
     'campaign',
     bar('Sefer') +
       `<div class="brief"><div class="row">${sq('prev', 'back', 'Önceki bölge', !t)}<small>BÖLGE 0${t + 1} / 05</small>${sq('next', 'next', 'Sonraki bölge', t === 4 || s.cleared < (t + 1) * 6)}</div>
- <h2>${maps[t]}</h2><p>${lore[t]}</p><hr><small>${modes[k]}　·　${[5, 5, 4, 5, 6, 4][k]} SANCAK</small><p>${objective[k]}</p><strong>♫　${tracks[screenMap]}</strong></div>
+ <h2>${maps[t]}</h2><p>${lore[t]}</p><hr><small>${modes[k]}　·　${[5, 5, 4, 5, 6, 4][k]} SANCAK</small><p>${objective[k]}</p>${trophyLine(selected)}<strong>♫　${tracks[screenMap]}</strong></div>
  <div class="vistas">${rows}</div>
  <div class="nav">${btn('gear', 'Cephanelik', 'helm')}${btn('team', 'Birliğim', 'team')}${btn('talent', 'Ustalık' + (points(s) > 0 ? ' +' + points(s) : ''), 'sword')}<div class="push"></div>${btn('expert', s.expert ? 'Usta · ×1,6' : 'Normal', 'shield')}${btn('fight', 'Savaşa Gir', 'crossed', 'action')}</div>`
   )
@@ -349,8 +356,11 @@ function gear() {
           ? 'Yedek'
           : s.owned.includes(i)
             ? 'Envanterde'
-            : cost(i) + ' altın'
-      return `<button class="item ${i === id ? 'sel' : ''}" aria-pressed="${i === id}" data-go="item${i}"><canvas data-item="${i}" width="120" height="120"></canvas><span>${itemNames[i]}${s.up[i] ? ' +' + s.up[i] : ''}</span><b>${status}</b></button>`
+            : cost(i)
+              ? cost(i) + ' altın'
+              : whereFrom(i).replace(' ödülü', '').replace('in ganimeti', '')
+      const sealed = !s.owned.includes(i) && !cost(i)
+      return `<button class="item ${i === id ? 'sel' : ''} ${sealed ? 'sealed' : ''}" aria-pressed="${i === id}" data-go="item${i}"><canvas data-item="${i}" width="120" height="120"></canvas><span>${itemNames[i]}${s.up[i] ? ' +' + s.up[i] : ''}</span><b>${status}</b></button>`
     })
     .join('')
   const summary = [
@@ -365,33 +375,27 @@ function gear() {
         `<div>${n}<strong>${stats[k]} ${stats[k] === base[k] ? '' : stats[k] > base[k] ? '↑' : '↓'}</strong></div>`
     )
     .join('')
-  const extra =
-    tab === 1
-      ? armorTraits[type(id) - 8]
-      : tab === 0
-        ? weaponPerks[type(id)]
-        : tab === 2
-          ? 'Miğfer gizliyken de koruma sağlar.'
-          : 'Tam çekişte tek ok daha fazla hasar verir.'
+  const extra = items[id].perk
+  const locked = !owned && !cost(id)
   bg(0, hall)
   view(
     'gear',
     bar(unit < 0 ? 'Cephanelik' : allies[unit] + ' · Teçhizat') +
       `${resultBar()}<button class="inspect" data-go="study">${icon('helm')} Zırhı 3B incele</button><div class="gear"><div class="strip">${slot.map((v, i) => btn('tab' + i, v, '', 'tab ' + (tab === i ? 'sel' : ''), (unit === 0 && i === 0) || (unit > 0 && i === 3))).join('')}</div><div class="grid">${buttons}</div>
 </div>
- <div class="preview"><small>${owned ? 'Envanter' : on ? 'Birlik' : 'Dükkân'}　/　${slot[tab]}　+${u}</small>
+ <div class="preview"><small>${owned ? 'Envanter' : on ? 'Birlik' : locked ? 'Ganimet' : 'Dükkân'}　/　${slot[tab]}　+${u}</small>
  <h3>${itemName(id)}</h3><p>${statsText(id, s)}</p><p class="perktext">${extra}</p>
  ${unit < 0 ? `<div class="stats">${summary}</div>` : `<p>${roles[unit]} · Sv ${s.training[unit] + 1}</p>`}
  ${tab === 1 && unit < 0 && owned && !on ? btn('reserve', s.spare === id ? 'Yedek zırhın' : 'Yedeğe ayır', 'swap', 'secondary', s.spare === id) : ''}
  ${tab === 2 && unit < 0 ? btn('helmet', s.helmet ? 'Miğferi gizle' : 'Miğferi göster', 'helm') : ''}</div>
- <div class="nav"><small class="push">EKİPMAN　${s.owned.length} / ${catalog.length}</small>${owned ? btn('upgrade', u === 5 ? 'Son Kademe' : 'Geliştir · ' + (u + 1) + ' cevher', 'hammer', 'secondary', u === 5) : ''}${btn('equip', on ? 'Kuşanıldı' : owned ? 'Kuşan' : 'Satın Al · ' + cost(id), owned ? 'shield' : 'coin', 'action', on)}</div>`
+ <div class="nav"><small class="push">EKİPMAN　${s.owned.length} / ${catalog.length}</small>${owned ? btn('upgrade', u === 5 ? 'Son Kademe' : 'Geliştir · ' + (u + 1) + ' cevher', 'hammer', 'secondary', u === 5) : ''}${btn('equip', on ? 'Kuşanıldı' : owned ? 'Kuşan' : locked ? whereFrom(id) : 'Satın Al · ' + cost(id), owned ? 'shield' : locked ? 'lock' : 'coin', 'action' + (locked ? ' long' : ''), on || locked)}</div>`
   )
   model(
     outfit,
     unit < 0 ? s.face : faces[unit],
     unit < 0 ? s.helmet || (tab === 2 && !on) : tab === 2 || (!!s.kits[unit] && type(outfit[2]) !== 13),
     tab === 3,
-    type(outfit[0]) === 3 ? 594 : 623
+    [3, 7].includes(outfit[0]) ? 594 : 623
   )
   paintIcons()
 }
@@ -511,7 +515,7 @@ function camp() {
     'rest',
     'KAT ' + battle.floor + ' TAMAMLANDI',
     'Dinlenme noktası',
-    `<p>Kat ödülün　+${after.coins} altın · +${after.ore} cevher</p><div class="row">${btn('leaveTower', 'Cephaneliğe dön', 'back')}${btn('climb', 'Sonraki kat', 'tower', 'action')}</div>`
+    `<p>Kat ödülün　+${after.coins} altın · +${after.ore} cevher</p>${after.loot != null ? `<p class="trophy">${icon('gem')} Yeni ganimet: ${itemName(after.loot)}</p>` : ''}<div class="row">${btn('leaveTower', 'Cephaneliğe dön', 'back')}${btn('climb', 'Sonraki kat', 'tower', 'action')}</div>`
   )
 }
 function openGear(id) {
@@ -538,8 +542,15 @@ function finish() {
   if (!resting) battle = null
   sound.levels()
   commit()
-  if (resting) return camp()
-  openGear(s.gear[0])
+  if (resting) {
+    if (after.loot != null) sound.fx('loot')
+    return camp()
+  }
+  if (after.loot != null) {
+    sound.fx('loot')
+    toast('Yeni ganimet　·　' + itemName(after.loot))
+  }
+  openGear(after.loot ?? s.gear[0])
 }
 function resultBar() {
   if (!after) return ''
@@ -579,7 +590,7 @@ function touchCounts() {
   }
   put('armor', battle.player.gearCd ? 'Bekle' : 'Zırh')
   put('throw', battle.player.throwCd ? Math.ceil(battle.player.throwCd) + ' sn' : 'Hançer')
-  put('swap', battle.player.bow ? 'Kılıç' : 'Yay')
+  put('swap', battle.player.bow ? 'Silah' : 'Yay')
   put('order', ['Serbest', 'Koru', 'Hedef'][battle.command])
 }
 const views = {
@@ -713,7 +724,7 @@ function action(id) {
   if (id.startsWith('learn')) {
     if (points(s) > 0 && s.tree[i] < 3) {
       s.tree[i]++
-      sound.fx('clank')
+      sound.fx('equip')
       commit()
     }
     return talent()
@@ -782,6 +793,7 @@ function action(id) {
   }
   if (id === 'equip') {
     if (!s.owned.includes(selectedItem)) {
+      if (!cost(selectedItem)) return toast(whereFrom(selectedItem))
       const price = cost(selectedItem)
       if (s.coins < price) return toast('Yeterli altının yok.')
       s.coins -= price
@@ -796,7 +808,7 @@ function action(id) {
       set[tab] = selectedItem
       s.kits[unit] = set
     }
-    sound.fx('clank')
+    sound.fx('equip')
     commit()
     gear()
     toast('Kuşanıldı　·　' + itemName(selectedItem))
@@ -810,7 +822,7 @@ function action(id) {
     s.ore -= v
     commit()
     gear()
-    sound.fx('clank')
+    sound.fx('equip')
     return
   }
 }
@@ -922,7 +934,8 @@ function frame(now) {
   let dt = clamp((now - frameTime) / 1000, 0, 0.06)
   frameTime = now
   if (scene === 'combat') {
-    acc += dt
+    // The last blow of a wave lands in slow motion.
+    acc += dt * (battle.slowmo > 0 ? 0.32 : 1)
     while (acc >= 1 / 90 && !battle.pending) {
       battle.tick(1 / 90, input)
       acc -= 1 / 90

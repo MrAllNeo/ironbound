@@ -308,7 +308,28 @@ export function fighter(c, b, a, t) {
       c.fill()
     }
   }
+  // The silhouette is reused: ghosts behind a dash, a white blink on a fresh wound.
+  const stamp = (dx, color, alpha) => {
+    mask.globalCompositeOperation = 'source-in'
+    mask.fillStyle = color
+    mask.fillRect(0, 0, 320, 282)
+    mask.globalCompositeOperation = 'source-over'
+    c.save()
+    c.globalAlpha = alpha
+    c.drawImage(shadowMap, a.x + dx - 152, a.y - 260)
+    c.restore()
+  }
+  if (a.dash > 0 && !a.dead)
+    for (const k of [3, 2, 1])
+      stamp(-(a.rollDir || a.dir) * k * 27, a.gear[1] === 20 ? '#8c1c2c' : '#cbb893', 0.26 - k * 0.055)
+  const jolt = b.hitStop > 0 && a.hurt > 0.17 ? Math.sin(t * 190) * 3.2 : 0
+  if (jolt) {
+    c.save()
+    c.translate(jolt, 0)
+  }
   warrior(c, a, t, z)
+  if (!a.dead && a.hurt > 0.13) stamp(0, '#fff3dd', (a.hurt - 0.13) * 7)
+  if (jolt) c.restore()
 }
 export function finishLight(c, b) {
   const g = c.createRadialGradient(

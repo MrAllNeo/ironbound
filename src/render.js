@@ -1,7 +1,7 @@
 import { warrior, images, sprite, portrait } from './art'
 import { scenery, shore, finishLight, fighter } from './world'
-import { ground } from './battle'
-import { clamp, tracks, mission } from './data'
+import { ground, breaks } from './battle'
+import { clamp, tracks, mission, itemNames } from './data'
 const c = document.querySelector('#scene').getContext('2d')
 let cache,
   arena = -1
@@ -92,6 +92,53 @@ function camera(b, t, mobile) {
   v.t = t
   return v
 }
+function particle(p) {
+  const k = clamp(p.l / p.full, 0, 1)
+  c.save()
+  c.translate(p.x, p.y)
+  if (p.kind === 'ring') {
+    // Flat shockwave hugging the ground.
+    const grow = 1 - k * k
+    c.globalAlpha = k * 0.7
+    c.strokeStyle = p.color
+    c.lineWidth = 1 + 6 * k
+    c.beginPath()
+    c.ellipse(0, 0, p.size * grow, p.size * grow * 0.13, 0, 0, tau)
+    c.stroke()
+  } else if (p.kind === 'flash') {
+    // Four thin points, gone within a tenth of a second.
+    c.rotate(p.r)
+    c.globalAlpha = k
+    c.fillStyle = p.color
+    c.beginPath()
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 ? p.size * 0.13 : p.size * (i % 4 ? 0.62 : 1) * (1.25 - k * 0.25)
+      c.lineTo(Math.cos((i * tau) / 8) * r, Math.sin((i * tau) / 8) * r)
+    }
+    c.fill()
+  } else if (p.kind === 'dust') {
+    c.globalAlpha = k * 0.42
+    oval(0, 0, (13 - k * 8) * p.size, (9 - k * 6) * p.size, p.color)
+  } else if (p.kind === 'mote') {
+    c.globalAlpha = k * 0.85
+    oval(0, 0, 0.7 + 1.7 * k * p.size, 0.7 + 1.7 * k * p.size, p.color)
+  } else if (p.kind === 'chip') {
+    c.rotate(p.r)
+    c.globalAlpha = clamp(k * 2.5, 0, 1)
+    c.fillStyle = p.color
+    c.beginPath()
+    c.moveTo(-4 * p.size, -2 * p.size)
+    c.lineTo(5 * p.size, -1)
+    c.lineTo(1, 4 * p.size)
+    c.fill()
+  } else {
+    c.rotate(Math.atan2(p.vy, p.vx))
+    c.globalAlpha = clamp(k * 2, 0, 1)
+    const len = clamp(Math.hypot(p.vx, p.vy) * 0.04, 3, 22)
+    box(-len, -1, len, 0.8 + 1.4 * k, p.color)
+  }
+  c.restore()
+}
 function stage(b, t, v) {
   scenery(c, b, t, v)
   c.save()
@@ -101,17 +148,33 @@ function stage(b, t, v) {
   const order = b.fighters.filter((a) => a !== b.player)
   order.push(b.player)
   for (const a of order) {
-    if (a.dead > 0 && a.dead < 1.23) continue
+    if (a.dead > 0 && a.dead < 0.62) continue
     if (a.x * v.z + v.x < -165 || a.x * v.z + v.x > c.canvas.width + 165) continue
     fighter(c, b, a, t)
   }
+  for (const p of b.stuck) {
+    c.save()
+    c.globalAlpha = clamp(p.l, 0, 1)
+    c.translate(p.x, p.y)
+    c.rotate(p.r)
+    box(-40, -1.5, 44, 3, '#3a261c')
+    box(-42, -3, 10, 6, paper)
+    c.restore()
+  }
   for (const p of b.shots) {
     const r = Math.atan2(p.vy, p.vx)
-    if (p.kind != null) sprite(c, 'w5', p.x, p.y, 0, 42, r + Math.PI / 2)
+    if (p.kind != null) sprite(c, 'w5', p.x, p.y, 0, 42, r + Math.PI / 2 + (p.age || 0) * 21 * Math.sign(p.vx))
     else {
       c.save()
       c.translate(p.x, p.y)
       c.rotate(r)
+      if (p.pierce || p.flat) {
+        const g = c.createLinearGradient(-130, 0, -20, 0)
+        g.addColorStop(0, '#fff0')
+        g.addColorStop(1, p.pierce ? '#e0564a99' : '#dff3ff88')
+        c.fillStyle = g
+        c.fillRect(-130, -2, 112, 4)
+      }
       box(-47, -2, 59, 4, '#291817')
       box(-44, -1, 58, 1, gold)
       box(-48, -3, 10, 6, paper)
@@ -119,15 +182,7 @@ function stage(b, t, v) {
       c.restore()
     }
   }
-  for (const p of b.sparks) {
-    c.save()
-    c.translate(p.x, p.y)
-    c.rotate(Math.atan2(p.vy, p.vx))
-    c.globalAlpha = clamp(p.l * 4, 0, 1)
-    if (p.dust) oval(0, 0, 2 + p.l * 9, 1 + p.l * 3, p.color)
-    else box(0, -1, 12, p.l * 8, p.color)
-    c.restore()
-  }
+  for (const p of b.sparks) particle(p)
   c.restore()
   shore(c, b, t, v)
   finishLight(c, b)
@@ -157,7 +212,8 @@ function stage(b, t, v) {
           a.hp / a.max,
           a.role === 'king' ? gold : a.side ? '#f66047' : '#36dccc'
         )
-      if (a.wind > 0) label('!', x, y - 18, 32, '#ffb33d')
+      // Red means the blow can no longer be interrupted.
+      if (a.wind > 0) label('!', x, y - 18, a.heavy ? 38 : 32, a.poise >= breaks || a.boss ? '#ff4b36' : '#ffb33d')
     }
   }
   for (const l of b.labels) {
@@ -166,7 +222,7 @@ function stage(b, t, v) {
       l.txt,
       clamp(v.x + l.x * v.z, 80, c.canvas.width - 80),
       Math.max(117, (l.y - 58) * v.z + v.y),
-      24,
+      l.big ? 24 + 9 * clamp((l.l - 0.5) * 4, 0, 1) : 22,
       l.color
     )
   }
@@ -256,7 +312,7 @@ function hud(b, mobile) {
       ['J', 'Vur'],
       ['K', 'Blok'],
       ['E', 'Ağır'],
-      ['Q', p.bow ? 'Kılıç' : 'Yay'],
+      ['Q', p.bow ? itemNames[p.gear[0]].split(' ').at(-1) : 'Yay'],
       ['G', p.throwCd ? Math.ceil(p.throwCd) + ' sn' : 'Hançer'],
       ['B', 'Zırh'],
       ['Boşluk', 'Kaçış'],
