@@ -1,0 +1,26 @@
+{
+  "armors": [
+    { "id": "apprentice", "defense": 8, "speed": "veryFast", "evasion": 8, "poise": 0, "shield": { "kind": "buckler", "h": 34, "w": 20, "block": 0.6 } },
+    { "id": "gambeson", "defense": 24, "speed": "fast", "evasion": 5, "poise": 0.15, "shield": { "kind": "round", "h": 52, "w": 29, "block": 0.68 } },
+    { "id": "mail", "defense": 40, "speed": "normal", "evasion": 2, "poise": 0.3, "shield": { "kind": "kite", "h": 74, "w": 27, "block": 0.78 } },
+    { "id": "plate", "defense": 66, "speed": "slow", "evasion": 0, "poise": 0.5, "shield": { "kind": "heater", "h": 64, "w": 32, "block": 0.92 } }
+  ],
+  "melee": [
+    { "id": "sword", "damage": 27, "hit": 90, "length": 80, "blade": 12, "time": 0.46, "knock": 1, "heavy": false, "guard": "high", "combo": ["overhead", "rising", "thrust"], "low": "lowThrust", "air": "overhead" },
+    { "id": "axe", "damage": 46, "hit": 82, "length": 72, "blade": 36, "time": 0.6, "knock": 1.8, "heavy": true, "guard": "high", "combo": ["overhead", "rising"], "low": "lowSweep", "air": "overhead" },
+    { "id": "spear", "damage": 24, "hit": 86, "length": 108, "blade": 34, "time": 0.5, "knock": 1.2, "heavy": false, "guard": "couched", "combo": ["spearThrust", "spearHigh"], "low": "spearLow", "air": "spearLow" }
+  ],
+  "bows": [
+    { "id": "shortbow", "damage": 34, "hit": 84, "speed": 1380, "draw": 0.5, "rest": 0.28, "size": 0.82 },
+    { "id": "longbow", "damage": 46, "hit": 94, "speed": 1720, "draw": 0.88, "rest": 0.42, "size": 1.08 }
+  ],
+  "thrown": [
+    { "id": "kunai", "kind": "straight", "damage": 17, "hit": 90, "ammo": 8, "speed": 1050, "gravity": 420, "spin": 0, "radius": 5 },
+    { "id": "boomerang", "kind": "return", "damage": 21, "hit": 88, "ammo": 2, "speed": 900, "gravity": 0, "spin": 26, "radius": 13, "turn": 0.52, "rise": 90, "home": 2600, "life": 3.2 },
+    { "id": "hatchet", "kind": "arc", "damage": 32, "hit": 80, "ammo": 3, "speed": 820, "gravity": 1050, "spin": 15, "radius": 9 }
+  ],
+  "loadouts": {
+    "player": { "armor": "apprentice", "melee": "sword", "bow": "shortbow", "thrown": "boomerang" },
+    "rival": { "armor": "gambeson", "melee": "sword", "bow": "shortbow", "thrown": "kunai" }
+  }
+}

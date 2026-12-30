@@ -1,0 +1,24 @@
+{
+  "name": "ors",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Örs - yandan görünüşlü Orta Çağ arena dövüşü",
+  "scripts": {
+    "dev": "vite --host",
+    "test": "vitest run",
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "@fontsource/grenze": "^6.0.1",
+    "@fontsource/grenze-gotisch": "^6.0.1",
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
+  }
+}

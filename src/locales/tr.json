@@ -1,0 +1,18 @@
+{
+  "title": "Örs", "sub": "Demirci avlusunda ilk düello",
+  "armor": "Zırh", "melee": "Silah", "bow": "Yay", "thrown": "Fırlatma",
+  "apprentice": "Çırak önlüğü", "gambeson": "Kapitone ceket", "mail": "Zincir gömlek", "plate": "Plaka zırh",
+  "sword": "Şövalye kılıcı", "axe": "Savaş baltası", "spear": "Mızrak", "shortbow": "Kısa yay", "longbow": "Uzun yay",
+  "kunai": "Kunai", "boomerang": "Bumerang", "hatchet": "Fırlatma baltası",
+  "defense": "Savunma", "speed": "Hız", "block": "Blok", "damage": "Hasar", "hit": "İsabet", "reach": "Menzil", "draw": "Germe", "ammo": "Adet",
+  "verySlow": "Çok yavaş", "slow": "Yavaş", "normal": "Normal", "fast": "Hızlı", "veryFast": "Çok hızlı", "sec": "sn",
+  "rival": "Rakip", "r_dummy": "Kukla", "r_sword": "Kılıçlı", "r_archer": "Okçu", "rivalArmor": "Rakibin zırhı",
+  "fight": "Dövüşe başla", "you": "Sen", "foe": "Rakip", "resume": "Devam et", "gear": "Ekipman değiştir", "again": "Tekrar dövüş", "paused": "Mola",
+  "won": "Kazandın", "lost": "Kaybettin", "goal": "İlk {n} öldürme kazanır", "practice": "Alıştırma: skor sayılmaz",
+  "hits": "İsabet", "heads": "Kafadan", "blocks": "Blok", "MISS": "Iska", "BLOCK": "Blok", "HEAD": "Kafa!",
+  "tAttack": "Saldır", "tShoot": "Çek, bırak", "tJump": "Zıpla", "tCrouch": "Eğil", "tThrow": "Fırlat", "tSwap": "Yaya geç", "tSwap2": "Silaha geç", "tNext": "Değiştir",
+  "sound": "Sesi aç ya da kapat", "full": "Tam ekran", "pause": "Duraklat", "prev": "Önceki", "next": "Sonraki",
+  "keys": "A D yürü · W zıpla · S eğil · Sol tık saldır · Boşluk yay · E fırlat · R değiştir · Esc duraklat",
+  "touchTip": "Çubuğu aşağı çek: eğil · Yayda düğmeyi rakibe doğru çek, bırak",
+  "loading": "Avlu hazırlanıyor"
+}

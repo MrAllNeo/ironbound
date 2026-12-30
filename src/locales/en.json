@@ -1,0 +1,18 @@
+{
+  "title": "Örs", "sub": "First duel in the smithy yard",
+  "armor": "Armor", "melee": "Weapon", "bow": "Bow", "thrown": "Thrown",
+  "apprentice": "Apprentice apron", "gambeson": "Gambeson", "mail": "Mail shirt", "plate": "Plate armor",
+  "sword": "Arming sword", "axe": "Battle axe", "spear": "Spear", "shortbow": "Short bow", "longbow": "Longbow",
+  "kunai": "Kunai", "boomerang": "Boomerang", "hatchet": "Throwing axe",
+  "defense": "Defense", "speed": "Speed", "block": "Block", "damage": "Damage", "hit": "Accuracy", "reach": "Reach", "draw": "Draw", "ammo": "Count",
+  "verySlow": "Very slow", "slow": "Slow", "normal": "Normal", "fast": "Fast", "veryFast": "Very fast", "sec": "s",
+  "rival": "Opponent", "r_dummy": "Dummy", "r_sword": "Swordsman", "r_archer": "Archer", "rivalArmor": "Opponent's armor",
+  "fight": "Start fight", "you": "You", "foe": "Opponent", "resume": "Resume", "gear": "Change gear", "again": "Fight again", "paused": "Paused",
+  "won": "You won", "lost": "You lost", "goal": "First to {n} kills wins", "practice": "Practice: score is off",
+  "hits": "Accuracy", "heads": "Headshots", "blocks": "Blocks", "MISS": "Miss", "BLOCK": "Block", "HEAD": "Head!",
+  "tAttack": "Attack", "tShoot": "Pull, release", "tJump": "Jump", "tCrouch": "Crouch", "tThrow": "Throw", "tSwap": "Use bow", "tSwap2": "Use weapon", "tNext": "Switch",
+  "sound": "Sound on or off", "full": "Full screen", "pause": "Pause", "prev": "Previous", "next": "Next",
+  "keys": "A D move · W jump · S crouch · Left click attack · Space bow · E throw · R switch · Esc pause",
+  "touchTip": "Pull the stick down to crouch · With the bow, drag the button and release",
+  "loading": "Preparing the yard"
+}
