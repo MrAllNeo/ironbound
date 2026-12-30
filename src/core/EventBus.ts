@@ -14,12 +14,16 @@ export interface GameEvents {
   caught: { who: Fighter };
   empty: { who: Fighter };
   swap: { who: Fighter };
+  armor: { who: Fighter };
+  boost: { who: Fighter; id: string };
+  vanish: { who: Fighter };
   step: { who: Fighter };
   jump: { who: Fighter };
   land: { who: Fighter; speed: number };
   death: { who: Fighter; by: Fighter };
   spawn: { who: Fighter };
   finish: { won: boolean };
+  wave: { n: number };
 }
 type Fn<T> = (e: T) => void;
 

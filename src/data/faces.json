@@ -1,0 +1,13 @@
+{
+  "hero":   { "skin": "#e3ac82", "shade": "#bd7f5d", "hair": "#e6e3da", "style": "tousled", "eye": "#3f6f8f", "beard": 0 },
+  "bolat":  { "skin": "#cf9468", "shade": "#a06a48", "hair": "#8d8a86", "style": "short", "eye": "#4a3321", "beard": 2 },
+  "mira":   { "skin": "#d79c72", "shade": "#ab7350", "hair": "#3a2620", "style": "tail", "eye": "#4d6b3c", "beard": 0 },
+  "tolga":  { "skin": "#dca67c", "shade": "#b27a57", "hair": "#7a4a28", "style": "short", "eye": "#4a3321", "beard": 1 },
+  "sarp":   { "skin": "#e0a57d", "shade": "#b87857", "hair": "#a24a24", "style": "long", "eye": "#3f6f8f", "beard": 2 },
+  "korkut": { "skin": "#b87f58", "shade": "#8f5d3f", "hair": "#241c1a", "style": "bald", "eye": "#2a1d16", "beard": 2 },
+  "elvan":  { "skin": "#ead0b4", "shade": "#c49a7c", "hair": "#7a3f6d", "style": "swept", "eye": "#3c8f6a", "beard": 1 },
+  "king":   { "skin": "#dba981", "shade": "#b07b59", "hair": "#c9c3b6", "style": "long", "eye": "#3f6f8f", "beard": 2 },
+  "foe0":   { "skin": "#dba47a", "shade": "#b27a57", "hair": "#5d3a26", "style": "short", "eye": "#4a3321", "beard": 1 },
+  "foe1":   { "skin": "#c08a62", "shade": "#946444", "hair": "#2a201c", "style": "long", "eye": "#2a1d16", "beard": 0 },
+  "foe2":   { "skin": "#e6b48c", "shade": "#bf8562", "hair": "#b98a45", "style": "short", "eye": "#3f6f8f", "beard": 2 }
+}

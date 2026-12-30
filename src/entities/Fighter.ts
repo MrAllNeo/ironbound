@@ -1,4 +1,4 @@
-import { armorOf, balance, bowOf, meleeOf, swings, thrownOf, throwns, type Armor, type Bow, type Loadout, type Melee, type Team, type Thrown, type Zone } from '../data';
+import { armorOf, balance, boosts, bowOf, meleeOf, swings, thrownOf, throwns, type Armor, type Bow, type Loadout, type Melee, type Team, type Thrown, type Zone } from '../data';
 import { approach, clamp, moveTo } from '../core/math';
 import { clearPresses, emptyCommand, type Command } from '../input/Command';
 import type { World } from '../core/World';
@@ -11,9 +11,22 @@ export interface SwingState { id: string; t: number; time: number; done: boolean
 const P = balance.physics, F = balance.fighter;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** Savaşçının maç boyunca değişmeyen özellikleri. */
+export interface Role {
+  face?: string; hp?: number; power?: number;
+  only?: Mode;                          // Paladin/Okçu modu ya da tek silahlı rakipler
+  lives?: number;                       // yoksa sınırsız yeniden doğar
+  pool?: Record<string, number>;        // satın alınmış fırlatma stoku; yoksa sınırsız
+  wardrobe?: string[];                  // maçta geçilebilecek zırhlar (yalnız oyuncu)
+  kits?: number[];                      // satın alınmış güçlendirmeler
+  block?: number;                       // kalkan şansı çarpanı
+}
+export type BoostId = (typeof boosts)[number]['id'];
+
 export class Fighter {
   x = 0; y = 0; px = 0; py = 0; vx = 0; vy = 0; dir = 1;
-  hp = F.health; maxHp = F.health; alive = true; score = 0;
+  hp: number; maxHp: number; alive = true; score = 0; deaths = 0; lives: number; fadeAt = 2; gone = false;
+  readonly face: string; readonly boost: Record<BoostId, number> = { armorUp: 0, hitUp: 0, damageUp: 0 }; armorT = 0;
   armor!: Armor; melee!: Melee; bow!: Bow; thrown!: Thrown;
   ammo: Record<string, number> = {};
   mode: Mode = 'melee';
@@ -33,22 +46,40 @@ export class Fighter {
   private coyote = 0; private drop = 0; private want = { attack: 0, jump: 0, swap: 0, throw: 0 };
   private lastStep = 0;
 
-  constructor(readonly name: string, readonly team: Team, gear: Loadout) { this.equip(gear); }
+  constructor(readonly name: string, readonly team: Team, gear: Loadout, readonly role: Role = {}) {
+    this.face = role.face ?? 'foe0'; this.hp = this.maxHp = Math.round(F.health * (role.hp ?? 1)); this.lives = role.lives ?? Infinity; this.equip(gear);
+  }
+  get gear(): Loadout { return { armor: this.armor.id, melee: this.melee.id, bow: this.bow.id, thrown: this.thrown.id }; }
 
   equip(g: Loadout) {
     this.armor = armorOf(g.armor); this.melee = meleeOf(g.melee); this.bow = bowOf(g.bow); this.thrown = thrownOf(g.thrown);
     this.refill();
   }
-  refill() { for (const t of throwns) this.ammo[t.id] = t.ammo; }
+  refill() { const p = this.role.pool; for (const t of throwns) this.ammo[t.id] = p ? Math.min(t.ammo, p[t.id] ?? 0) : t.ammo; }
+  spend(id: string, n: number) { this.ammo[id] -= n; const p = this.role.pool; if (p) p[id] = Math.max(0, (p[id] ?? 0) - n); }
 
-  spawn(x: number, dir: number) {
-    this.x = this.px = x; this.y = this.py = 0; this.vx = this.vy = 0; this.dir = dir;
-    this.hp = this.maxHp; this.alive = true; this.dead = 0; this.guard = F.spawnGuard; this.mode = 'melee';
+  spawn(x: number, dir: number, y = 0, guard = 0) {
+    this.x = this.px = x; this.y = this.py = this.ground = y; this.vx = this.vy = 0; this.dir = dir;
+    this.hp = this.maxHp; this.alive = true; this.dead = 0; this.guard = guard; this.mode = this.role.only ?? 'melee'; this.gone = false; this.armorT = 0;
     this.swing = null; this.stun = this.hurt = this.hurtV = this.squash = this.squashV = this.drawT = this.rest = this.bowT = this.crouchT = this.airT = 0;
-    this.grounded = true; this.drawing = this.queued = false; this.rag.active = false;
-    if (F.regenAmmoOnSpawn) this.refill();
+    this.grounded = true; this.drawing = this.queued = false; this.rag.active = false; this.refill();
+    this.boost.armorUp = this.boost.hitUp = this.boost.damageUp = 0; if (this.mode === 'bow') this.bowT = 1;
     solvePose(this);
   }
+  /** Oyuncuya özel: maç ortasında zırh değiştirme. Görünüm, savunma, hız ve kalkan o anda değişir. */
+  private swapArmor(step: number, w: World) {
+    const l = this.role.wardrobe; if (!l || l.length < 2 || this.armorT > 0 || this.swing || !this.alive) return;
+    this.armor = armorOf(l[(l.indexOf(this.armor.id) + step + l.length) % l.length]); this.armorT = F.armorSwap; w.bus.emit('armor', { who: this });
+  }
+  private useBoost(i: number, w: World) {
+    const k = this.role.kits, b = boosts[i]; if (!b || !k || !k[i] || this.boost[b.id] > 0) { w.bus.emit('empty', { who: this }); return; }
+    k[i]--; this.boost[b.id] = b.time; w.bus.emit('boost', { who: this, id: b.id });
+  }
+  private up(id: BoostId) { return this.boost[id] > 0 ? boosts.find((b) => b.id === id)!.value : 0; }
+  get blockChance() { return this.armor.shield.block * (this.role.block ?? 1); }
+  get defense() { return this.armor.defense * (this.up('armorUp') || 1); }
+  get extraHit() { return this.up('hitUp'); }
+  get power() { return (this.role.power ?? 1) * (this.up('damageUp') || 1); }
   get speed() { return balance.speed[this.armor.speed]; }
   /** Kalkan otomatik bloklar; ama yay eldeyken ve silah savrulurken kapalıdır. */
   get shieldUp() {
@@ -64,7 +95,16 @@ export class Fighter {
     const c = this.cmd, want = this.want;
     // Basışlar kısa süre akılda kalır: hareket bitmeden basılan tuş boşa gitmez.
     if (c.attackHit) want.attack = F.buffer; if (c.jump) want.jump = F.buffer; if (c.swap) want.swap = F.buffer; if (c.throw) want.throw = F.buffer;
-    if (c.nextThrown && !this.swing) { const i = throwns.indexOf(this.thrown); this.thrown = throwns[(i + c.nextThrown + throwns.length) % throwns.length]; w.bus.emit('swap', { who: this }); }
+    if (c.nextThrown && !this.swing) {
+      // Yalnız elinde kalanlar arasında dolaş.
+      const n = throwns.length; let i = throwns.indexOf(this.thrown);
+      for (let k = 0; k < n; k++) { i = (i + c.nextThrown + n) % n; if (this.ammo[throwns[i].id] > 0) break; }
+      if (throwns[i] !== this.thrown) { this.thrown = throwns[i]; w.bus.emit('swap', { who: this }); }
+    }
+    if (c.boost) this.useBoost(c.boost - 1, w);
+    if (c.armor) this.swapArmor(c.armor, w);
+    for (const b of boosts) this.boost[b.id] = Math.max(0, this.boost[b.id] - dt);
+    this.armorT = Math.max(0, this.armorT - dt);
     clearPresses(c);
     for (const k of ['attack', 'jump', 'swap', 'throw'] as const) want[k] = Math.max(0, want[k] - dt);
     this.guard = Math.max(0, this.guard - dt); this.stun = Math.max(0, this.stun - dt); this.comboT = Math.max(0, this.comboT - dt);
@@ -72,7 +112,7 @@ export class Fighter {
     const free = this.stun <= 0;
 
     this.move(dt, w, free);
-    this.face();
+    this.turn();
     if (free) this.act(w);
     this.updateBow(dt, w, free);
     this.updateSwing(dt, w);
@@ -115,7 +155,7 @@ export class Fighter {
       }
     }
   }
-  private face() {
+  private turn() {
     if (this.swing || this.stun > 0) return;
     const c = this.cmd;
     const f = c.face || Math.sign(c.move);
@@ -123,6 +163,7 @@ export class Fighter {
   }
   private act(w: World) {
     const want = this.want, c = this.cmd;
+    if (want.swap > 0 && this.role.only) { want.swap = 0; w.bus.emit('empty', { who: this }); }
     if (want.swap > 0 && !this.swing && this.swapT <= 0) {
       want.swap = 0; this.swapT = F.swapTime; this.mode = this.mode === 'melee' ? 'bow' : 'melee';
       this.drawing = this.queued = false; this.drawT = 0; w.bus.emit('swap', { who: this });
@@ -133,7 +174,7 @@ export class Fighter {
       if (this.mode !== 'melee' || this.ammo[this.thrown.id] <= 0) w.bus.emit('empty', { who: this });
       else this.begin('throw', F.throwTime);
     }
-    if (this.mode === 'melee' && !this.swing && this.swapT <= 0 && (want.attack > 0 || c.attack)) {
+    if (this.mode === 'melee' && !this.swing && this.swapT <= 0 && this.armorT <= 0 && (want.attack > 0 || c.attack)) {
       want.attack = 0;
       const m = this.melee;
       let id: string;
@@ -196,7 +237,7 @@ export class Fighter {
   flinch(dir: number, amount: number, stun: number) { this.hurtV += 13 * amount * (dir * this.dir < 0 ? 1 : -1); this.stun = Math.max(this.stun, stun); }
 
   die(dt: number, zone: Zone, dir: number, force: number) {
-    this.alive = false; this.dead = 0; this.cancel();
+    this.alive = false; this.dead = 0; this.deaths++; this.lives--; this.cancel();
     this.rag.start(this.bones, this.vx * this.dir, this.vy, zone, dir * this.dir * force, dt);
   }
 }

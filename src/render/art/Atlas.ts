@@ -19,15 +19,15 @@ export class AssetManifest {
 export const manifest = new AssetManifest();
 
 /** Parçaları tek dokuya dizer; bir savaşçının tamamı tek çizim çağrısında gider. */
-export function buildAtlas(scene: Phaser.Scene, key: string, prefix: string, parts: PartSet, scale: number, size = 1024): string {
+export function buildAtlas(scene: Phaser.Scene, key: string, prefix: string, parts: PartSet, scale: number, size = 1024, sizeH = size): string {
   if (scene.textures.exists(key)) return key;
-  const tex = scene.textures.createCanvas(key, size, size)!, c = tex.getContext(), pen = new Pen(c), pad = 3;
+  const tex = scene.textures.createCanvas(key, size, sizeH)!, c = tex.getContext(), pen = new Pen(c), pad = 3;
   const list = Object.entries(parts).sort((a, b) => b[1].box[3] - a[1].box[3]);
   let x = pad, y = pad, row = 0;
   for (const [name, p] of list) {
     const [l, t, w, h] = p.box, W = Math.ceil(w * scale), H = Math.ceil(h * scale);
     if (x + W + pad > size) { x = pad; y += row + pad; row = 0; }
-    if (y + H > size) throw new Error(`Atlas doldu: ${key}/${name}`);
+    if (y + H > sizeH) throw new Error(`Atlas doldu: ${key}/${name}`);
     const own = manifest.images.get(`${prefix}/${name}`);
     if (own) c.drawImage(own, x, y, W, H);
     else { c.save(); c.beginPath(); c.rect(x, y, W, H); c.clip(); c.translate(x - l * scale, y - t * scale); c.scale(scale, scale); p.draw(pen); c.restore(); }

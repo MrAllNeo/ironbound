@@ -2,17 +2,16 @@ import type { Command } from './Command';
 import type { Fighter } from '../entities/Fighter';
 import { clamp } from '../core/math';
 import { local, view } from '../ui/viewport';
-import { t } from '../ui/i18n';
 
 type Btn = 'attack' | 'jump' | 'throw' | 'swap' | 'next';
 /**
  * Telefonda deneyebilmek için temel dokunmatik. Sol: hareket çubuğu (aşağı çek = eğil).
- * Sağ: saldırı; yay elindeyken aynı düğme nişan çubuğudur. Boyut/saydamlık ayarları Faz 4'te.
+ * Sağ: saldırı; yay elindeyken aynı düğme nişan çubuğudur. Boyut ve saydamlık ayarlardan değişir.
  */
 export class TouchInput {
   readonly el: HTMLElement; active = false; enabled = false; aiming = false; aim = 0; dragged = false;
   private stick: { id: number; x: number; y: number } | null = null; private vec = { x: 0, y: 0 }; private held = new Map<number, Btn>(); private shot: { id: number; x: number; y: number } | null = null;
-  private q = { jump: false, attack: false, swap: false, throw: false, next: 0 }; private btn = new Map<Btn, HTMLElement>(); private base: HTMLElement; private knob: HTMLElement;
+  private q = { jump: false, attack: false, swap: false, throw: false, next: 0, armor: 0, boost: 0 }; private btn = new Map<Btn, HTMLElement>(); private base: HTMLElement; private knob: HTMLElement;
   constructor(root: HTMLElement, private player: () => Fighter | null) {
     this.el = document.createElement('div'); this.el.id = 'touch';
     this.el.innerHTML = `<div class="stick"><i></i></div>` + (['next', 'throw', 'swap', 'jump', 'attack'] as Btn[]).map((b) => `<div class="tb ${b}" data-b="${b}"><canvas></canvas><b></b></div>`).join('');
@@ -45,7 +44,7 @@ export class TouchInput {
     if (this.shot?.id === e.pointerId) { this.shot = null; this.aiming = false; }
   }
   private draw() { this.knob.style.transform = `translate(${this.vec.x * 40}px, ${this.vec.y * 40}px)`; }
-  release() { this.stick = this.shot = null; this.vec.x = this.vec.y = 0; this.held.clear(); this.aiming = this.dragged = false; this.btn.forEach((b) => b.classList.remove('on')); this.base.classList.remove('on'); this.draw(); this.q = { jump: false, attack: false, swap: false, throw: false, next: 0 }; }
+  release() { this.stick = this.shot = null; this.vec.x = this.vec.y = 0; this.held.clear(); this.aiming = this.dragged = false; this.btn.forEach((b) => b.classList.remove('on')); this.base.classList.remove('on'); this.draw(); this.q = { jump: false, attack: false, swap: false, throw: false, next: 0, armor: 0, boost: 0 }; }
   /** auto: sürüklemeden basınca en yakın rakibe nişan. */
   write(c: Command, me: Fighter, auto: number | null) {
     const v = this.vec, q = this.q, down = v.y > 0.62 && Math.abs(v.x) < 0.75;
@@ -54,8 +53,10 @@ export class TouchInput {
     const bow = me.mode === 'bow';
     if (bow) { const a = this.dragged && (this.aiming || me.drawT > 0) ? this.aim : auto ?? (me.dir > 0 ? 0 : Math.PI); c.aim = a; c.face = this.aiming || me.drawT > 0 ? (Math.cos(a) >= 0 ? 1 : -1) : 0; }
     else { const near = auto !== null && (me.swing || c.attack || q.attack); const dir = c.move ? Math.sign(c.move) : near ? (Math.cos(auto!) >= 0 ? 1 : -1) : me.dir; c.aim = auto !== null && Math.sign(Math.cos(auto)) === dir ? auto : dir > 0 ? 0 : Math.PI; c.face = near && !c.move ? dir : 0; }
-    c.jump ||= q.jump; c.attackHit ||= q.attack; c.swap ||= q.swap; c.throw ||= q.throw; if (q.next) c.nextThrown = q.next;
-    q.jump = q.attack = q.swap = q.throw = false; q.next = 0;
+    c.jump ||= q.jump; c.attackHit ||= q.attack; c.swap ||= q.swap; c.throw ||= q.throw; if (q.next) c.nextThrown = q.next; if (q.armor) c.armor = q.armor; if (q.boost) c.boost = q.boost;
+    q.jump = q.attack = q.swap = q.throw = false; q.next = q.armor = q.boost = 0;
   }
-  labels() { return { attack: t('tAttack'), jump: t('tJump'), throw: t('tThrow'), swap: t('tSwap'), next: t('tNext') }; }
+  press(k: 'armor' | 'boost', v: number) { this.q[k] = v; }
+  /** Ayarlardaki düğme boyutu ve saydamlığı. */
+  style(size: number, alpha: number) { this.el.style.setProperty('--size', String(size)); this.el.style.setProperty('--alpha', String(alpha)); }
 }

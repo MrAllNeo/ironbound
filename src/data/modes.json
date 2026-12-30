@@ -1,0 +1,291 @@
+{
+ "squad": [
+  {
+   "id": "mira",
+   "from": 3,
+   "style": "archer",
+   "gear": {
+    "armor": "hunter",
+    "melee": "dagger",
+    "bow": "hunterbow",
+    "thrown": "kunai"
+   }
+  },
+  {
+   "id": "tolga",
+   "from": 9,
+   "style": "balanced",
+   "gear": {
+    "armor": "mail",
+    "melee": "falchion",
+    "bow": "longbow",
+    "thrown": "hatchet"
+   }
+  },
+  {
+   "id": "sarp",
+   "from": 15,
+   "style": "melee",
+   "gear": {
+    "armor": "norse",
+    "melee": "bearded",
+    "bow": "longbow",
+    "thrown": "hatchet"
+   }
+  }
+ ],
+ "modes": {
+  "paladin": {
+   "arena": "walls",
+   "only": "melee",
+   "foeOnly": "bow",
+   "style": "archer",
+   "heal": 26,
+   "max": 5,
+   "every": 4,
+   "foeHp": 0.65
+  },
+  "archer": {
+   "arena": "bridge",
+   "only": "bow",
+   "foeOnly": "melee",
+   "style": "melee",
+   "heal": 30,
+   "max": 5,
+   "every": 5,
+   "foeHp": 0.42,
+   "foeBlock": 0.3
+  },
+  "king": {
+   "arena": "hall",
+   "style": "assassin",
+   "heal": 0,
+   "max": 6,
+   "every": 5,
+   "kingHp": 4,
+   "foeHp": 0.8
+  }
+ },
+ "story": {
+  "intro": [
+   [
+    "smithy",
+    [
+     "bolat",
+     "apprentice"
+    ],
+    [
+     "hero",
+     "apprentice"
+    ]
+   ],
+   [
+    "smithy",
+    [
+     "bolat",
+     "apprentice"
+    ]
+   ],
+   [
+    "market",
+    [
+     "hero",
+     "apprentice"
+    ]
+   ]
+  ],
+  "mira": [
+   [
+    "bridge",
+    [
+     "mira",
+     "hunter"
+    ]
+   ],
+   [
+    "bridge",
+    [
+     "hero",
+     "leather"
+    ],
+    [
+     "mira",
+     "hunter"
+    ]
+   ],
+   [
+    "bridge",
+    [
+     "hero",
+     "leather"
+    ]
+   ]
+  ],
+  "korkut": [
+   [
+    "tourney",
+    [
+     "korkut",
+     "mail"
+    ]
+   ],
+   [
+    "tourney",
+    [
+     "hero",
+     "gambeson"
+    ],
+    [
+     "korkut",
+     "mail"
+    ]
+   ],
+   [
+    "tourney",
+    [
+     "hero",
+     "gambeson"
+    ]
+   ]
+  ],
+  "tolga": [
+   [
+    "snow",
+    [
+     "tolga",
+     "mail"
+    ]
+   ],
+   [
+    "snow",
+    [
+     "hero",
+     "mail"
+    ],
+    [
+     "tolga",
+     "mail"
+    ]
+   ],
+   [
+    "snow",
+    [
+     "elvan",
+     "gambeson"
+    ]
+   ]
+  ],
+  "elvan": [
+   [
+    "hall",
+    [
+     "elvan",
+     "gilded"
+    ]
+   ],
+   [
+    "hall",
+    [
+     "hero",
+     "brigandine"
+    ],
+    [
+     "elvan",
+     "gilded"
+    ]
+   ],
+   [
+    "hall",
+    [
+     "elvan",
+     "gilded"
+    ]
+   ]
+  ],
+  "sarp": [
+   [
+    "night",
+    [
+     "sarp",
+     "norse"
+    ]
+   ],
+   [
+    "night",
+    [
+     "hero",
+     "plate"
+    ],
+    [
+     "sarp",
+     "norse"
+    ]
+   ],
+   [
+    "night",
+    [
+     "elvan",
+     "black"
+    ]
+   ]
+  ],
+  "final": [
+   [
+    "hall",
+    [
+     "elvan",
+     "black"
+    ]
+   ],
+   [
+    "hall",
+    [
+     "hero",
+     "tourney"
+    ],
+    [
+     "elvan",
+     "black"
+    ]
+   ],
+   [
+    "hall",
+    [
+     "hero",
+     "tourney"
+    ]
+   ]
+  ],
+  "end": [
+   [
+    "hall",
+    [
+     "elvan",
+     "apprentice"
+    ],
+    [
+     "hero",
+     "tourney"
+    ]
+   ],
+   [
+    "smithy",
+    [
+     "bolat",
+     "apprentice"
+    ],
+    [
+     "hero",
+     "black"
+    ]
+   ],
+   [
+    "smithy",
+    [
+     "hero",
+     "apprentice"
+    ]
+   ]
+  ]
+ }
+}

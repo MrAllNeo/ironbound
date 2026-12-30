@@ -1,17 +1,19 @@
-/** Dosyasız ses: her efekt Web Audio ile anlık üretilir. Müzik ve tam ses ayarları Faz 4'te. */
+/** Dosyasız ses: her efekt Web Audio ile anlık üretilir. */
 type Osc = OscillatorType;
 export class Sfx {
   private c: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer; private last = new Map<string, number>();
-  muted = false;
+  private vol = 0.8;
+  get context() { return this.c; }
   /** Tarayıcılar sesi ancak bir dokunuştan sonra açar. */
   unlock() {
     if (this.c) { if (this.c.state === 'suspended') void this.c.resume(); return; }
     try {
-      const c = (this.c = new AudioContext()), comp = c.createDynamicsCompressor(); this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.55; this.out.connect(comp).connect(c.destination);
+      const c = (this.c = new AudioContext()), comp = c.createDynamicsCompressor(); this.out = c.createGain(); this.out.gain.value = this.vol * 0.7; this.out.connect(comp).connect(c.destination);
       const b = (this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate)), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     } catch { this.c = null; }
   }
-  setMuted(m: boolean) { this.muted = m; if (this.c) this.out.gain.value = m ? 0 : 0.55; }
+  setVolume(v: number) { this.vol = v; if (this.c) this.out.gain.value = v * 0.7; }
+  sleep(on: boolean) { if (this.c) void (on ? this.c.suspend() : this.c.resume()); }
   private env(v: number, at: number, a: number, d: number) { const c = this.c!, g = c.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(v, at + a); g.gain.exponentialRampToValueAtTime(0.0001, at + a + d); return g; }
   private pan(x: number) { const p = this.c!.createStereoPanner(); p.pan.value = Math.max(-0.7, Math.min(0.7, x)); p.connect(this.out); return p; }
   private hiss(v: number, a: number, d: number, f0: number, f1: number, q: number, x: number, type: BiquadFilterType = 'bandpass', delay = 0) {
@@ -22,7 +24,7 @@ export class Sfx {
     const c = this.c!, t = c.currentTime + delay, o = c.createOscillator(), g = this.env(v, t, 0.003, d); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); o.connect(g).connect(this.pan(x)); o.start(t); o.stop(t + d + 0.05);
   }
   play(id: string, x = 0, k = 1) {
-    if (!this.c || this.muted) return;
+    if (!this.c || this.vol <= 0) return;
     const now = this.c.currentTime; if (now - (this.last.get(id) ?? -1) < 0.03) return; this.last.set(id, now);
     const r = 0.94 + Math.random() * 0.12;
     switch (id) {
@@ -46,6 +48,13 @@ export class Sfx {
       case 'fall': this.tone(0.6, 0.18, 110, 38, x, 'sine', 0.35); this.hiss(0.3, 0.004, 0.16, 800, 200, 0.7, x, 'lowpass', 0.35); break;
       case 'cheer': this.hiss(0.16, 0.25, 0.9, 900, 1300, 0.6, 0); this.hiss(0.09, 0.3, 0.7, 1900, 2300, 1.2, 0.2); break;
       case 'horn': for (const [f, d] of [[196, 0], [294, 0.16], [392, 0.32]]) { this.tone(0.2, 0.42, f, f, 0, 'sawtooth', d); this.tone(0.14, 0.42, f * 1.004, f, 0, 'triangle', d); } break;
+      case 'armor': this.hiss(0.3, 0.01, 0.12, 2200 * r, 3600, 1.2, x); for (const [f, dl] of [[840, 0], [1320, 0.05], [1980, 0.1]]) this.tone(0.14, 0.2, f * r, f * r * 0.98, x, 'triangle', dl); this.tone(0.4, 0.08, 150, 70, x, 'sine', 0.08); break;
+      case 'boost': for (const [f, dl] of [[392, 0], [587, 0.07], [784, 0.14]]) this.tone(0.24, 0.3, f, f * 1.01, x, 'triangle', dl); this.hiss(0.16, 0.12, 0.3, 900, 4200, 1.4, x); break;
+      case 'vanish': this.hiss(0.16, 0.08, 0.3, 700, 3600, 1.6, x); this.tone(0.12, 0.34, 420, 1250, x); break;
+      case 'teleport': this.hiss(0.2, 0.05, 0.4, 3800, 600, 1.4, x); this.tone(0.16, 0.4, 1250, 330, x); this.tone(0.12, 0.5, 660, 655, x, 'triangle', 0.06); break;
+      case 'coin': for (const [f, dl] of [[1870, 0], [2490, 0.05]]) this.tone(0.14, 0.16, f * r, f * r, x, 'triangle', dl); break;
+      case 'win': for (const [f, dl] of [[294, 0], [392, 0.14], [494, 0.28], [587, 0.42], [784, 0.6]]) { this.tone(0.18, 0.5, f, f, 0, 'sawtooth', dl); this.tone(0.2, 0.5, f, f, 0, 'triangle', dl); } this.hiss(0.14, 0.4, 1.2, 900, 1400, 0.6, 0); break;
+      case 'lose': for (const [f, dl] of [[330, 0], [294, 0.2], [262, 0.4], [196, 0.64]]) this.tone(0.22, 0.6, f, f * 0.99, 0, 'triangle', dl); break;
       case 'click': this.tone(0.24, 0.045, 520, 300, 0, 'triangle'); break;
     }
   }

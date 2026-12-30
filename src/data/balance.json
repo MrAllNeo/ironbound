@@ -1,20 +1,154 @@
 {
-  "sim": { "hz": 120, "maxFrame": 0.1 },
-  "physics": { "gravity": 2500, "jump": 905, "accel": 3400, "airAccel": 1700, "friction": 3000, "maxFall": 1500, "backpedal": 0.78, "crouchSpeed": 0.38, "coyote": 0.09, "dropTime": 0.2 },
-  "speed": { "verySlow": 185, "slow": 232, "normal": 282, "fast": 330, "veryFast": 378 },
-  "fighter": { "health": 100, "respawn": 2.6, "spawnGuard": 1, "bodyRadius": 23, "swapTime": 0.22, "throwTime": 0.34, "buffer": 0.2, "regenAmmoOnSpawn": true },
-  "damage": {
-    "defenseScale": 1.6,
-    "ranged": { "head": 3.4, "torso": 1, "legs": 0.55 },
-    "melee": { "head": 1.7, "torso": 1, "legs": 0.6 },
-    "thrown": { "head": 2.4, "torso": 1, "legs": 0.55 },
-    "minHit": 5
+ "sim": {
+  "hz": 120,
+  "maxFrame": 0.1
+ },
+ "physics": {
+  "gravity": 2500,
+  "jump": 905,
+  "accel": 3400,
+  "airAccel": 1700,
+  "friction": 3000,
+  "maxFall": 1500,
+  "backpedal": 0.78,
+  "crouchSpeed": 0.38,
+  "coyote": 0.09,
+  "dropTime": 0.2
+ },
+ "speed": {
+  "verySlow": 185,
+  "slow": 232,
+  "normal": 282,
+  "fast": 330,
+  "veryFast": 378
+ },
+ "fighter": {
+  "health": 100,
+  "bodyRadius": 23,
+  "swapTime": 0.22,
+  "throwTime": 0.34,
+  "buffer": 0.2,
+  "armorSwap": 0.28
+ },
+ "damage": {
+  "defenseScale": 1.6,
+  "ranged": {
+   "head": 3.4,
+   "torso": 1,
+   "legs": 0.55
   },
-  "block": { "push": 130, "stun": 0.12, "off": [0.12, 0.74] },
-  "stagger": { "light": 0.2, "heavy": 0.36, "knock": 170 },
-  "arrow": { "gravity": 820, "minPower": 0.32, "life": 6, "stick": 4.5, "fade": 0.8, "length": 58 },
-  "feel": { "hitstop": { "light": 0.03, "heavy": 0.05, "block": 0.03 }, "shake": { "light": 0.0016, "heavy": 0.0042, "block": 0.0014 } },
-  "match": { "goal": 5 },
-  "camera": { "view": 640, "viewSmall": 540, "smallHeight": 460, "groundRoom": 116, "lead": 0.34, "maxLead": 300, "stiffness": 6.5 },
-  "ai": { "visibleRange": 560 }
+  "melee": {
+   "head": 1.7,
+   "torso": 1,
+   "legs": 0.6
+  },
+  "thrown": {
+   "head": 2.4,
+   "torso": 1,
+   "legs": 0.55
+  },
+  "minHit": 5
+ },
+ "block": {
+  "push": 130,
+  "stun": 0.12,
+  "off": [
+   0.12,
+   0.74
+  ]
+ },
+ "stagger": {
+  "light": 0.2,
+  "heavy": 0.36,
+  "knock": 170
+ },
+ "arrow": {
+  "gravity": 820,
+  "minPower": 0.32,
+  "life": 6,
+  "stick": 4.5,
+  "fade": 0.8,
+  "length": 58
+ },
+ "feel": {
+  "hitstop": {
+   "light": 0.03,
+   "heavy": 0.05,
+   "block": 0.03
+  },
+  "shake": {
+   "light": 0.0016,
+   "heavy": 0.0042,
+   "block": 0.0014
+  }
+ },
+ "match": {
+  "finishDelay": 1.6
+ },
+ "camera": {
+  "view": 640,
+  "viewSmall": 540,
+  "smallHeight": 460,
+  "groundRoom": 116,
+  "lead": 0.34,
+  "maxLead": 300,
+  "stiffness": 6.5
+ },
+ "ai": {
+  "visibleRange": 560,
+  "bowMin": 230,
+  "closeRange": 125,
+  "jumpReach": 150,
+  "gapReach": 190,
+  "dodgeWindow": 0.34,
+  "aimError": [
+   0.06,
+   0.008
+  ],
+  "pause": [
+   1.5,
+   0.45
+  ],
+  "swingPause": [
+   0.95,
+   0.22
+  ],
+  "headChance": [
+   0.12,
+   0.7
+  ],
+  "dodge": [
+   0.05,
+   0.62
+  ],
+  "throwChance": [
+   0.15,
+   0.7
+  ],
+  "react": [
+   0.5,
+   0.12
+  ]
+ },
+ "difficulty": {
+  "balanced": {
+   "spawnGuard": 1.0,
+   "respawn": 2.4,
+   "react": 0.22,
+   "botDamage": 0.8
+  },
+  "classic": {
+   "spawnGuard": 0.0,
+   "respawn": 1.7,
+   "react": 0.0,
+   "botDamage": 1.0
+  }
+ },
+ "economy": {
+  "perKill": 9,
+  "headBonus": 4,
+  "loseShare": 0.35,
+  "replayShare": 0.55,
+  "modeKill": 7
+ }
 }

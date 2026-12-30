@@ -11,5 +11,5 @@
 } }
 ```
 
-Parça adları ve kutu ölçüleri `src/render/art/` içindeki dosyalarda yazar: `box: [sol, üst, genişlik, yükseklik]`.
+Parça adları (`armor/<zırh>/<parça>`, `weapon/<silah>`, `arena/<arena>/<katman>`) ve kutu ölçüleri `src/render/art/` içindeki dosyalarda yazar: `box: [sol, üst, genişlik, yükseklik]`.
 PNG'nin en-boy oranı o kutuyla aynı olmalı; (0,0) noktası eklem yeridir. Listede olmayan parçalar oyunun kendi çizimiyle kalır.

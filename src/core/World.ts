@@ -1,4 +1,4 @@
-import { balance, swings, type Arena, type Zone } from '../data';
+import { balance, swings, type Arena, type Team, type Zone } from '../data';
 import { damageOf, hitChance, type Kind } from '../combat/resolve';
 import { shieldCross, zoneAt } from '../combat/Hitbox';
 import { Fighter } from '../entities/Fighter';
@@ -16,31 +16,40 @@ export class World {
   readonly arrows = Array.from({ length: 48 }, () => new Arrow());
   readonly thrown = Array.from({ length: 24 }, () => new ThrownItem());
   private brains = new Map<Fighter, Controller>();
-  freeze = 0; time = 0; over = false; goal = balance.match.goal;
+  freeze = 0; time = 0; over = false; goal = 5; score: Record<Team, number> = { blue: 0, red: 0 };
+  /** Kralı Koru modunda korunacak kişi; ölürse maç biter. */
+  king: Fighter | null = null;
   random: () => number;
+  private diff = balance.difficulty.balanced;
 
-  constructor(readonly arena: Arena, seed = 1) { this.random = rng(seed); }
+  constructor(readonly arena: Arena, seed = 1, readonly level: 'balanced' | 'classic' = 'balanced') { this.random = rng(seed); this.diff = balance.difficulty[level]; }
+  get react() { return this.diff.react; }
 
   add(f: Fighter, brain?: Controller) {
     this.fighters.push(f); if (brain) this.brains.set(f, brain);
-    const sp = this.arena.spawns[f.team];
-    f.spawn(sp[0], f.team === 'blue' ? 1 : -1);
-    return f;
+    this.place(f, this.fighters.filter((o) => o.team === f.team).length - 1); return f;
   }
 
   setBrain(f: Fighter, b: Controller | null) { if (b) this.brains.set(f, b); else this.brains.delete(f); }
+
+  /** Maç başı yerleşimi: takım arkadaşları yan yana dizilir. */
+  private place(f: Fighter, i: number) { const sp = this.arena.spawns[f.team], s = f.team === 'blue' ? 1 : -1; f.spawn(clamp(sp[0] - s * i * 78, 60, this.arena.width - 60), s, 0, 0); }
 
   step(dt: number) {
     // Vuruş anındaki minik donma: darbenin ağırlığı hissedilsin.
     if (this.freeze > 0) { this.freeze -= dt; return; }
     this.time += dt;
     for (const f of this.fighters) if (f.alive) this.brains.get(f)?.think(dt, f, this);
-    for (const f of this.fighters) f.step(dt, this);
+    for (const f of this.fighters) if (!f.gone) f.step(dt, this);
     for (const f of this.fighters) if (f.alive && f.swing && f.swing.id !== 'throw') this.blade(f, dt);
     this.separate();
     for (const a of this.arrows) if (a.active) this.stepArrow(a, dt);
     for (const t of this.thrown) if (t.active) this.stepThrown(t, dt);
-    for (const f of this.fighters) if (!f.alive && f.dead > balance.fighter.respawn && !this.over) this.respawn(f);
+    for (const f of this.fighters) if (!f.alive && !f.gone) {
+      f.fadeAt = this.diff.respawn - 0.1;
+      if (f.dead > f.fadeAt - 0.32 && f.dead - dt <= f.fadeAt - 0.32) this.bus.emit('vanish', { who: f });
+      if (f.dead > this.diff.respawn && !this.over) { if (f.lives > 0) this.respawn(f); else { f.gone = true; } }
+    }
   }
 
   // ---------- Zemin ----------
@@ -90,7 +99,7 @@ export class World {
       if (front && o.shieldUp && !s.pierced.has(o)) {
         const half = o.armor.shield.h / 2, ob = o.bones;
         if (shieldCross(ob, half, L(bx), Y(by), L(tx), Y(ty)) >= 0 || shieldCross(ob, half, L(ox), Y(oy), L(tx), Y(ty)) >= 0 || shieldCross(ob, half, L(hx), Y(hy), L(tx), Y(ty)) >= 0) {
-          if (this.random() < o.armor.shield.block) { this.block(o, f, 'melee'); s.hit.add(o); f.interrupt(); f.vx -= f.dir * 90; continue; }
+          if (this.random() < o.blockChance) { this.block(o, f, 'melee'); s.hit.add(o); f.interrupt(); f.vx -= f.dir * 90; continue; }
           s.pierced.add(o);
         }
       }
@@ -106,17 +115,17 @@ export class World {
   private strike(o: Fighter, from: Fighter, z: Zone, kind: Kind, base: number, hit: number, power: number, heavy: boolean, knock: number, by: 'melee' | 'arrow' | 'thrown', dir: number): boolean {
     const b = o.bones, at = z === 'head' ? b.head : z === 'torso' ? { x: b.hip.x + 4, y: (b.hip.y + b.neck.y) / 2 } : b.kneeN;
     const x = o.worldX(at.x), y = o.worldY(at.y);
-    if (this.random() >= hitChance(hit, o.armor)) { this.bus.emit('miss', { target: o, x, y }); return false; }
-    const damage = damageOf(base, kind, z, o.armor, power), crit = z === 'head' || heavy;
+    if (this.random() >= hitChance(hit + from.extraHit, o.armor)) { this.bus.emit('miss', { target: o, x, y }); return false; }
+    const bot = this.brains.has(from) && from.team === 'red' ? this.diff.botDamage : 1, damage = damageOf(base, kind, z, o.defense, power * from.power * bot), crit = z === 'head' || heavy;
     o.hp = Math.max(0, o.hp - damage);
     const kill = o.hp <= 0, poise = 1 - o.armor.poise;
     this.freeze = Math.max(this.freeze, crit || kill ? balance.feel.hitstop.heavy : balance.feel.hitstop.light);
     if (kill) {
       o.die(1 / balance.sim.hz, z, dir, 260 + 170 * knock * power);
-      from.score++;
+      from.score++; this.score[from.team]++;
       this.bus.emit('hit', { target: o, from, zone: z, damage, x, y, dir, heavy: crit, kill, by });
       this.bus.emit('death', { who: o, by: from });
-      if (from.score >= this.goal && !this.over) { this.over = true; this.bus.emit('finish', { won: from.team === 'blue' }); }
+      this.judge(o, from);
     } else {
       o.vx += dir * S.knock * knock * poise * (z === 'legs' ? 0.6 : 1);
       // Ağır silahını savurmaya başlamış biri, kafadan vurulmadıkça durmaz.
@@ -126,6 +135,14 @@ export class World {
       this.bus.emit('hit', { target: o, from, zone: z, damage, x, y, dir, heavy: crit, kill, by });
     }
     return true;
+  }
+  /** Hedef öldürmeye ilk ulaşan takım kazanır; kral ölürse ya da takımın canı biterse kaybedilir. */
+  private judge(o: Fighter, from: Fighter) {
+    if (this.over) return;
+    const end = (won: boolean) => { this.over = true; this.bus.emit('finish', { won }); };
+    if (o === this.king) end(false); else if (this.score[from.team] >= this.goal) end(from.team === 'blue');
+    // Sonsuz modda (hedef yok) rakiplerin bitmesi zafer sayılmaz: yenileri gelir.
+    else if ((o.team === 'blue' || Number.isFinite(this.goal)) && this.fighters.filter((f) => f.team === o.team && f !== this.king).every((f) => !f.alive && f.lives <= 0)) end(o.team === 'red');
   }
   private block(o: Fighter, from: Fighter, by: 'melee' | 'arrow' | 'thrown', dir = from.dir) {
     o.shieldKick = 1; o.vx += dir * balance.block.push; o.stun = Math.max(o.stun, by === 'melee' ? balance.block.stun : 0.05);
@@ -153,7 +170,7 @@ export class World {
       if (dir * o.dir < 0 && o.shieldUp && !p.shieldPassed.includes(o)) {
         const t = shieldCross(o.bones, o.armor.shield.h / 2, ax, ay, bx, by_);
         if (t >= 0) {
-          if (this.random() < o.armor.shield.block) {
+          if (this.random() < o.blockChance) {
             this.block(o, p.owner, by, dir); this.stick(p, o, 'shield', lerp(p.px, p.x, t), lerp(p.py, p.y, t)); return o;
           }
           p.shieldPassed.push(o);
@@ -203,7 +220,7 @@ export class World {
   // ---------- Fırlatma silahları ----------
   launchThrown(f: Fighter) {
     const d = f.thrown; if (f.ammo[d.id] <= 0) return;
-    f.ammo[d.id]--;
+    f.spend(d.id, 1);
     const t = this.thrown.find((q) => !q.active) ?? this.thrown[0];
     t.reset(); t.active = true; t.owner = f; t.def = d; t.dir = f.dir;
     const g = clamp(f.localAim, -1, 0.7) - (d.kind === 'arc' ? 0.16 : 0);
@@ -225,7 +242,7 @@ export class World {
       } else {
         const dx = hx - t.x, dy = hy - t.y, l = Math.hypot(dx, dy) || 1, sp = d.speed;
         t.vx += clamp((dx / l) * sp - t.vx, -d.home! * dt, d.home! * dt); t.vy += clamp((dy / l) * sp - t.vy, -d.home! * dt, d.home! * dt);
-        if (l < 38 && o.alive) { o.ammo[d.id]++; this.bus.emit('caught', { who: o }); t.reset(); return; }
+        if (l < 38 && o.alive) { o.spend(d.id, -1); this.bus.emit('caught', { who: o }); t.reset(); return; }
       }
       if (t.age > d.life!) { t.vy += 1600 * dt; }
     } else t.vy += d.gravity * dt;
@@ -247,12 +264,16 @@ export class World {
   }
 
   // ---------- Yeniden doğuş ----------
+  /** Yeni gelen (dalga) savaşçıyı uygun bir noktada ışınlar. */
+  enter(f: Fighter) { this.respawn(f); }
   private respawn(f: Fighter) {
     for (const a of this.arrows) if (a.host === f) a.reset();
     for (const t of this.thrown) if (t.host === f) t.reset();
-    const foe = this.nearestEnemy(f), sp = this.arena.spawns[f.team];
-    const x = foe ? sp.reduce((m, q) => (Math.abs(q - foe.x) > Math.abs(m - foe.x) ? q : m)) : sp[0];
-    f.spawn(x, foe && foe.x < x ? -1 : 1);
+    // En yakın düşmanın en uzağında kalan noktayı seç: zemin ya da platform.
+    const spots = [...this.arena.spawns.blue, ...this.arena.spawns.red].map((x) => ({ x, y: 0 })).concat(this.arena.platforms.map((p) => ({ x: p.x + p.w / 2, y: p.y })));
+    const foes = this.enemiesOf(f), room = (q: { x: number; y: number }) => foes.reduce((m, e) => Math.min(m, Math.hypot(e.x - q.x, e.y - q.y)), 900) + this.random() * 260;
+    let best = spots[0], bd = -1; for (const q of spots) { const r = room(q); if (r > bd) { bd = r; best = q; } }
+    const e = this.nearestEnemy(f); f.spawn(best.x, e && e.x < best.x ? -1 : 1, best.y, this.diff.spawnGuard);
     this.bus.emit('spawn', { who: f });
   }
   /** Ok yolunun önizlemesi (dokunmatik nişan için). */
@@ -261,9 +282,6 @@ export class World {
     let x = f.worldX(b.handF.x), y = f.worldY(b.handF.y); const vx = Math.cos(g) * v * f.dir; let vy = Math.sin(g) * v;
     for (const p of out) { vy += A.gravity * dt; x += vx * dt; y += vy * dt; p.x = x; p.y = y; }
   }
-  reset() {
-    this.over = false; this.freeze = 0; this.time = 0;
-    for (const a of this.arrows) a.reset(); for (const t of this.thrown) t.reset();
-    for (const f of this.fighters) { f.score = 0; f.spawn(this.arena.spawns[f.team][0], f.team === 'blue' ? 1 : -1); f.guard = 0; }
-  }
+  /** Sahneden çıkan savaşçıları listeden düşürür (sonsuz modlar). */
+  sweep() { for (let i = this.fighters.length - 1; i >= 0; i--) if (this.fighters[i].gone) { this.brains.delete(this.fighters[i]); this.fighters.splice(i, 1); } }
 }

@@ -1,5 +1,0 @@
-{
-  "dummy":  { "style": "dummy" },
-  "sword":  { "style": "melee", "reach": 0.86, "pause": [0.4, 1.0], "retreat": 0.3, "jump": 0.35, "aimError": 0, "headChance": 0 },
-  "archer": { "style": "archer", "reach": 0.8, "pause": [1.0, 1.8], "retreat": 0.1, "jump": 0.12, "aimError": 0.028, "headChance": 0.4 }
-}

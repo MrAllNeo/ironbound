@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { approach, clamp, lerp, type Vec } from '../core/math';
-import { DRESS, armorParts, shieldPart, type PartSet } from '../render/art/fighterArt';
+import { armorParts, hairShown, type PartSet } from '../render/art/fighterArt';
+import { faces } from '../data';
 import { INK, Pen } from '../render/art/Pen';
 import { buildAtlas } from '../render/art/Atlas';
-import { weaponParts } from '../render/art/weaponArt';
+import { LIMB_TIP, weaponParts } from '../render/art/weaponArt';
 import type { Fighter } from './Fighter';
 import { RIG } from './Skeleton';
 
@@ -18,7 +19,7 @@ export const uiParts: PartSet = {
   px: { box: [0, -1, 4, 2], draw: (p) => { p.c.fillStyle = '#fff'; p.c.fillRect(0, -1, 4, 2); } },
   shadow: { box: [-40, -10, 80, 20], draw: (p) => { const g = p.c.createRadialGradient(0, 0, 2, 0, 0, 38); g.addColorStop(0, 'rgba(20,12,16,.62)'); g.addColorStop(0.55, 'rgba(20,12,16,.36)'); g.addColorStop(1, 'rgba(20,12,16,0)'); p.c.save(); p.c.scale(1, 0.24); p.c.fillStyle = g; p.c.beginPath(); p.c.arc(0, 0, 38, 0, 7); p.c.fill(); p.c.restore(); } },
 };
-export const weaponAtlas = (s: Phaser.Scene) => buildAtlas(s, 'weapons', 'weapon', { ...weaponParts, ...uiParts }, ART.scale);
+export const weaponAtlas = (s: Phaser.Scene) => buildAtlas(s, 'weapons', 'weapon', { ...weaponParts, ...uiParts }, ART.scale, 2048, 1024);
 
 type Img = Phaser.GameObjects.Image;
 interface Pt { x: number; y: number; ox: number; oy: number }
@@ -32,7 +33,7 @@ export class RigRenderer {
   private tag: Phaser.GameObjects.Container; private bar: Img; private barLag: Img; private lag = 1; private shadow: Img;
   private skirtF = 0; private skirtB = 0;
 
-  constructor(private scene: Phaser.Scene, readonly f: Fighter, private rival: boolean) {
+  constructor(private scene: Phaser.Scene, readonly f: Fighter) {
     const w = weaponAtlas(scene);
     this.shadow = scene.add.image(0, 0, w, 'shadow').setScale(1 / ART.scale).setDepth(9);
     this.root = scene.add.container(0, 0).setDepth(10);
@@ -43,30 +44,32 @@ export class RigRenderer {
     this.dress();
   }
   setTagVisible(v: boolean) { this.tag.setVisible(v); }
+  private blade() { return ['sword', 'falchion'].includes(this.f.melee.art.t); }
+  private sig() { const f = this.f; return `${f.armor.id}-${f.team}-${f.face}|${f.melee.id}|${f.bow.id}`; }
   /** Donanıma göre parça listesini kurar. Sıra = arkadan öne çizim sırası. */
   private dress() {
-    const f = this.f, key = `${f.armor.id}-${f.team}-${this.rival ? 1 : 0}`, sh = f.armor.shield, D = DRESS[f.armor.id];
-    this.look = `${key}|${f.melee.id}|${f.bow.id}`;
-    const body = buildAtlas(this.scene, `rig-${key}`, `armor/${f.armor.id}`, { ...armorParts(f.armor.id, f.team, this.rival), shield: shieldPart(sh.kind, sh.h, sh.w, f.team) }, ART.scale), w = weaponAtlas(this.scene);
+    const f = this.f, key = `${f.armor.id}-${f.team}-${f.face}`, L = f.armor.look, hair = hairShown(L), blade = this.blade();
+    this.look = this.sig();
+    const body = buildAtlas(this.scene, `rig-${key}`, `armor/${f.armor.id}`, armorParts(f.armor, f.team, faces[f.face]), ART.scale), w = weaponAtlas(this.scene);
     this.root.removeAll(true); this.img = {}; this.rope = null;
     const add = (name: string, tex: string, frame: string, tint?: number) => { const i = this.scene.add.image(0, 0, tex, frame).setScale(1 / ART.scale); if (tint) i.setTint(tint); this.root.add(i); this.img[name] = i; return i; };
     // --- arka ---
     add('stowBowU', w, `${f.bow.id}Limb`, FAR); add('stowBowL', w, `${f.bow.id}Limb`, FAR); add('stowStr', w, 'px', 0xcbbf9f);
-    if (f.melee.id !== 'sword') add('stowW', w, f.melee.id, FAR);
-    const n = 8; this.seg = (D.cloth === 'cape' ? 92 : 54) / (n - 1);
+    if (!blade) add('stowW', w, f.melee.id, FAR);
+    const n = 8; this.seg = (L.cloth === 'cape' ? 92 : 54) / (n - 1);
     this.cloth = Array.from({ length: n }, () => ({ x: 0, y: 0, ox: 0, oy: 0 })); this.clothReady = false;
-    this.rope = this.scene.add.rope(0, 0, body, D.cloth, Array.from({ length: n }, (_, i) => new Phaser.Math.Vector2(0, i * this.seg * ART.scale)), false).setScale(1 / ART.scale);
+    this.rope = this.scene.add.rope(0, 0, body, L.cloth, Array.from({ length: n }, (_, i) => new Phaser.Math.Vector2(0, i * this.seg * ART.scale)), false).setScale(1 / ART.scale);
     this.root.add(this.rope as unknown as Phaser.GameObjects.GameObject);
     add('stowShield', body, 'shield');
-    add('upperF', body, 'upper', FAR); add('sheath', w, 'sheath', FAR); if (f.melee.id === 'sword') add('stowW', w, 'sword', FAR);
+    add('upperF', body, 'upper', FAR); add('sheath', w, 'sheath', FAR); if (blade) add('stowW', w, f.melee.id, FAR);
     add('footF', body, 'foot', FAR); add('thighF', body, 'thigh', FAR); add('shinF', body, 'shin', FAR);
     add('skirtB', body, 'skirtB');
     add('footN', body, 'foot'); add('thighN', body, 'thigh'); add('shinN', body, 'shin'); add('skirtF', body, 'skirtF');
     // Yay, uzak elde
     add('foreF', body, 'fore', FAR);
-    if (D.hairB) add('hairB', body, 'hairB');
-    add('head', body, 'head'); if (D.hair) add('hairF', body, 'hairF');
-    add('torso', body, 'torso'); add('collar', body, 'collar'); if (D.helm) add('helm', body, 'helm');
+    if (hair.back) add('hairB', body, 'hairB');
+    const full = ['great', 'visor', 'crown', 'black'].includes(L.helm); if (!full) add('head', body, 'head'); if (hair.front) add('hairF', body, 'hairF');
+    add('torso', body, 'torso'); add('collar', body, 'collar'); if (L.helm !== 'none') add('helm', body, 'helm');
     add('limbU', w, `${f.bow.id}Limb`); add('limbL', w, `${f.bow.id}Limb`); add('strU', w, 'px', 0xefe6cf); add('strL', w, 'px', 0xefe6cf); add('nock', w, 'arrow'); add('grip', w, 'bowGrip');
     add('quiver', w, 'quiver');
     add('shield', body, 'shield');
@@ -77,11 +80,11 @@ export class RigRenderer {
 
   update(alpha: number, dt: number, time: number) {
     const f = this.f, b = f.bones, d = f.dir;
-    if (this.look !== `${f.armor.id}-${f.team}-${this.rival ? 1 : 0}|${f.melee.id}|${f.bow.id}`) this.dress();
+    if (this.look !== this.sig()) this.dress();
     const m = this.img; // giydirme parçaları yenilediği için sonra okunur
     const x = lerp(f.px, f.x, alpha), y = lerp(f.py, f.y, alpha);
     this.root.setPosition(x, y).setScale(d, 1);
-    const fade = f.alive ? 1 : clamp((2.55 - f.dead) * 2.5, 0, 1);
+    const fade = f.alive ? 1 : clamp((f.fadeAt - f.dead) * 3, 0, 1);
     this.root.setAlpha(f.guard > 0 && f.alive ? 0.55 + 0.25 * Math.sin(time * 18) : fade);
     const put = (n: string, p: Vec, a: number) => { const i = m[n]; if (i) { i.x = p.x; i.y = p.y; i.rotation = a; } return i; };
     const ang = (p: Vec, q: Vec) => Math.atan2(q.y - p.y, q.x - p.x) - HALF;
@@ -122,13 +125,13 @@ export class RigRenderer {
     put('stowShield', back(-17, -30), b.torso + 0.12)!.setVisible(inBow);
     // Kın ve taşınan silahlar
     const hip = back(-2, 2), sa = (f.alive ? Math.PI - 0.62 + b.torso * 0.6 : b.torso + HALF + 0.08) + f.runT * Math.sin(f.phase * 12.56) * 0.08;
-    put('sheath', hip, sa)!.setVisible(f.melee.id === 'sword');
-    if (f.melee.id === 'sword') put('stowW', { x: hip.x - Math.cos(sa) * 8, y: hip.y - Math.sin(sa) * 8 }, sa)!.setVisible(inBow || throwing);
-    else put('stowW', back(-14, -12), b.torso - (f.melee.id === 'spear' ? 1.95 : 2.1))!.setVisible(inBow || throwing);
+    put('sheath', hip, sa)!.setVisible(this.blade());
+    if (this.blade()) put('stowW', { x: hip.x - Math.cos(sa) * 8, y: hip.y - Math.sin(sa) * 8 }, sa)!.setVisible(inBow || throwing);
+    else put('stowW', back(-14, -12), b.torso - (f.melee.art.t === 'spear' ? 1.95 : 2.1))!.setVisible(inBow || throwing);
     put('quiver', back(-15, 1), b.torso * 0.6 - 0.5 - this.skirtB * 0.2)!.setScale(0.82 / ART.scale);
 
     // Yay
-    const S = f.bow.size, tip = f.bow.id === 'longbow' ? { x: -14, y: -60 } : { x: -16.4, y: -58 };
+    const S = f.bow.size, tip = LIMB_TIP[f.bow.art.t];
     const limb = (u: string, l: string, o: Vec, a: number, bend: number) => {
       const U = put(u, o, a - bend)!, L = put(l, o, a + bend)!; U.setScale(S / ART.scale); L.setScale(S / ART.scale, -S / ART.scale);
       const r = (sy: number, q: number) => ({ x: o.x + (tip.x * Math.cos(q) - tip.y * sy * Math.sin(q)) * S, y: o.y + (tip.x * Math.sin(q) + tip.y * sy * Math.cos(q)) * S });
@@ -152,13 +155,13 @@ export class RigRenderer {
     // Baş üstü yıldız ve can
     const hp = f.hp / f.maxHp; this.lag = hp > this.lag ? hp : approach(this.lag, hp, 4, dt);
     this.bar.setDisplaySize(45 * hp, 4); this.barLag.setDisplaySize(45 * this.lag, 4);
-    this.tag.setPosition(x + b.head.x * d * 0.6, y - 214 + f.crouchT * 38).setAlpha(f.alive ? 1 : clamp(1 - f.dead * 2, 0, 1));
+    this.tag.setPosition(x + b.head.x * d * 0.6, y - (/none|cap|hood/.test(f.armor.look.helm) ? 212 : 224) + f.crouchT * 38).setAlpha(f.alive ? 1 : clamp(1 - f.dead * 2, 0, 1));
     const fl = f.alive ? f.ground : f.y; this.shadow.setPosition(x + (f.alive ? 0 : b.hip.x * d), fl + 1).setAlpha(fade * clamp(1 - (fl - y) / 420, 0.25, 1)).setScale((f.alive ? 1 : 1.5) / ART.scale, 1 / ART.scale);
   }
   /** Pelerin/atkı: küçük bir ip simülasyonu, omuza bağlı. */
   private moveCloth(x: number, y: number, dt: number, time: number) {
     if (!this.rope) return;
-    const f = this.f, b = f.bones, d = f.dir, cape = DRESS[f.armor.id].cloth === 'cape', c = Math.cos(b.torso), s = Math.sin(b.torso);
+    const f = this.f, b = f.bones, d = f.dir, cape = f.armor.look.cloth === 'cape', c = Math.cos(b.torso), s = Math.sin(b.torso);
     const lx = b.neck.x + (cape ? -9 : -9) * c - 5 * s, ly = b.neck.y + (cape ? -9 : -9) * s + 5 * c, ax = x + lx * d, ay = y + ly, q = this.cloth;
     if (!this.clothReady || Math.abs(q[0].x - ax) > 160) { q.forEach((p, i) => { p.x = p.ox = ax - d * i; p.y = p.oy = ay + i * this.seg; }); this.clothReady = true; }
     const n = q.length, h = 1 / 90;

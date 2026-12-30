@@ -1,0 +1,1 @@
+{ "name": "Örs", "short_name": "Örs", "start_url": "./", "scope": "./", "display": "fullscreen", "orientation": "landscape", "background_color": "#2b211b", "theme_color": "#2b211b", "lang": "tr", "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }] }

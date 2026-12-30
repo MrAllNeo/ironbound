@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { armors, arenas, balance, bows, loadouts, melees, swings, throwns, armorOf } from '../src/data';
+import { armors, arenas, armorOf, balance, bows, campaign, faces, melees, modes, slotItems, squad, story, swings, throwns, type Loadout } from '../src/data';
 import { World } from '../src/core/World';
 import { FixedLoop } from '../src/core/FixedLoop';
 import { Fighter } from '../src/entities/Fighter';
 import { damageOf, hitChance } from '../src/combat/resolve';
 import { solveAngle } from '../src/combat/ballistics';
-import { SparringPartner } from '../src/ai/SparringPartner';
+import { BotAI } from '../src/ai/BotAI';
+import { createMatch, rewardFor, type Request } from '../src/game/match';
+import { SaveManager, cleanSave, freshSave } from '../src/storage/save';
+import tr from '../src/locales/tr.json';
+import en from '../src/locales/en.json';
+
+const loadouts: Record<'player' | 'rival', Loadout> = { player: { armor: 'apprentice', melee: 'sword', bow: 'shortbow', thrown: 'boomerang' }, rival: { armor: 'gambeson', melee: 'sword', bow: 'shortbow', thrown: 'kunai' } };
 
 const DT = 1 / balance.sim.hz;
-function duel(gap = 100, seed = 3, brain?: string) {
+function duel(gap = 100, seed = 3) {
   const w = new World(arenas[0], seed);
   const a = w.add(new Fighter('A', 'blue', { ...loadouts.player }));
-  const b = w.add(new Fighter('B', 'red', { ...loadouts.rival }), brain ? new SparringPartner(brain) : undefined);
+  const b = w.add(new Fighter('B', 'red', { ...loadouts.rival }));
   // Platformsuz düz bir alan
   a.spawn(1430, 1); b.spawn(1430 + gap, -1); a.guard = b.guard = 0;
   a.cmd.face = 1; b.cmd.face = -1; b.cmd.aim = Math.PI;
@@ -22,19 +28,27 @@ const always = (v: number) => () => v;
 
 describe('veri', () => {
   it('her silahın bütün hareketleri tanımlı', () => { for (const m of melees) for (const s of [...m.combo, m.low, m.air]) expect(swings[s], s).toBeTruthy(); });
-  it('zırh ağırlaştıkça hız düşer, savunma ve kalkan artar', () => {
-    for (let i = 1; i < armors.length; i++) {
-      expect(armors[i].defense).toBeGreaterThan(armors[i - 1].defense);
-      expect(armors[i].shield.block).toBeGreaterThan(armors[i - 1].shield.block);
-      expect(balance.speed[armors[i].speed]).toBeLessThan(balance.speed[armors[i - 1].speed]);
-    }
+  it('50+ ekipman var; pahalı olan daha geç açılır', () => {
+    expect(armors.length).toBeGreaterThanOrEqual(16); expect(melees.length).toBeGreaterThanOrEqual(14); expect(bows.length).toBeGreaterThanOrEqual(10); expect(throwns.length).toBeGreaterThanOrEqual(8);
+    expect(armors.length + melees.length + bows.length + throwns.length).toBeGreaterThan(50);
+    for (const l of Object.values(slotItems)) for (let i = 1; i < l.length; i++) { expect(l[i].price, l[i].id).toBeGreaterThanOrEqual(l[i - 1].price * 0.6); expect(l[i].tier).toBeGreaterThanOrEqual(l[i - 1].tier); }
+  });
+  it('kral zırhı en korumalı ama çok yavaş; kara zırh az eksik ama çok hızlı', () => {
+    const k = armorOf('king'), b = armorOf('black'); expect(Math.max(...armors.map((a) => a.defense))).toBe(k.defense); expect(k.speed).toBe('verySlow'); expect(k.shield.block).toBe(1); expect(b.speed).toBe('veryFast'); expect(b.defense).toBeGreaterThan(k.defense * 0.88);
+    expect(melees.at(-1)!.hit).toBe(100); expect(bows.at(-1)!.hit).toBe(100);
+  });
+  it('kampanya: 20 bölüm, 3 boss, 10 arena; bütün adlar iki dilde', () => {
+    expect(campaign.filter((s) => !s.boss).length).toBe(20); expect(campaign.filter((s) => s.boss).length).toBe(3); expect(new Set(campaign.map((s) => s.arena)).size).toBe(10); expect(arenas.length).toBe(10);
+    const need = [...armors, ...melees, ...bows, ...throwns].map((x) => x.id); for (const [k, p] of Object.entries(story)) p.forEach((q, i) => { need.push(`s_${k}_${i}`); for (const c of q.slice(1) as [string, string][]) { expect(faces[c[0]]).toBeTruthy(); armorOf(c[1]); } });
+    for (const k of need) { expect((tr as Record<string, string>)[k], k).toBeTruthy(); expect((en as Record<string, string>)[k], k).toBeTruthy(); } expect(Object.keys(tr)).toEqual(Object.keys(en));
+    for (const s of campaign) { if (s.story) expect(story[s.story]).toBeTruthy(); for (const f of s.foes) for (const [k, v] of Object.entries(f.gear)) expect(slotItems[k as 'armor'].some((x) => x.id === v), v).toBe(true); }
   });
 });
 describe('hasar', () => {
-  it('kafa > gövde > bacak', () => { for (const k of ['melee', 'ranged', 'thrown'] as const) { const d = (z: 'head' | 'torso' | 'legs') => damageOf(40, k, z, armors[1]); expect(d('head')).toBeGreaterThan(d('torso')); expect(d('torso')).toBeGreaterThan(d('legs')); } });
+  it('kafa > gövde > bacak', () => { for (const k of ['melee', 'ranged', 'thrown'] as const) { const d = (z: 'head' | 'torso' | 'legs') => damageOf(40, k, z, armors[1].defense); expect(d('head')).toBeGreaterThan(d('torso')); expect(d('torso')).toBeGreaterThan(d('legs')); } });
   it('zayıf yay plakayı kafadan tek atamaz, çırağı atar', () => {
-    expect(damageOf(bows[0].damage, 'ranged', 'head', armorOf('apprentice'))).toBeGreaterThanOrEqual(100);
-    expect(damageOf(bows[0].damage, 'ranged', 'head', armorOf('plate'))).toBeLessThan(100);
+    expect(damageOf(34, 'ranged', 'head', armorOf('apprentice').defense)).toBeGreaterThanOrEqual(100);
+    expect(damageOf(34, 'ranged', 'head', armorOf('plate').defense)).toBeLessThan(100);
   });
   it('100 isabet asla ıskalamaz', () => { for (const a of armors) expect(hitChance(100, a)).toBe(1); });
 });
@@ -97,10 +111,35 @@ describe('savaş', () => {
     const go = (hz: number) => { const { w, a } = duel(900); const l = new FixedLoop(DT, 0.1, (dt) => w.step(dt)); a.cmd.move = 1; for (let i = 0; i < hz; i++) l.advance(1 / hz); return a.x; };
     expect(Math.abs(go(60) - go(144))).toBeLessThan(4);
   });
-  it('antrenman rakipleri dövüşür ve sayılar bozulmaz', () => {
-    for (const k of ['sword', 'archer']) {
-      const { w, a, b } = duel(700, 11, k); let ev = 0; w.bus.on('hit', () => ev++); w.bus.on('block', () => ev++); w.goal = 99;
-      run(w, 40); expect(ev, k).toBeGreaterThan(5); expect(Number.isFinite(a.x + b.x + b.bones.handN.x)).toBe(true);
+  it('güçlendirme 10 saniye sürer ve bir kez harcanır', () => {
+    const { w } = duel(900); const p = w.add(new Fighter('P', 'blue', loadouts.player, { kits: [1, 0, 1] })); const d = p.defense; p.cmd.boost = 1; run(w, 0.1); expect(p.defense).toBeGreaterThan(d * 1.5); expect(p.role.kits).toEqual([0, 0, 1]); run(w, 10); expect(p.defense).toBe(d); p.cmd.boost = 1; run(w, 0.1); expect(p.defense).toBe(d);
+  });
+  it('yalnız oyuncu maç ortasında zırh değiştirir', () => { const { w, a } = duel(900); const p = w.add(new Fighter('P', 'blue', loadouts.player, { wardrobe: ['apprentice', 'plate'] })); p.cmd.armor = 1; a.cmd.armor = 1; run(w, 0.1); expect(p.armor.id).toBe('plate'); expect(p.speed).toBe(balance.speed.slow); expect(a.armor.id).toBe('apprentice'); });
+  it('satın alınan fırlatma stoku biter, geri tutulan bumerang eksilmez', () => { const { w } = duel(900); const pool = { kunai: 1, boomerang: 2 }, p = w.add(new Fighter('P', 'blue', { ...loadouts.player, thrown: 'kunai' }, { pool })); p.cmd.throw = true; run(w, 0.8); p.cmd.throw = true; run(w, 0.8); expect(pool.kunai).toBe(0); expect(w.thrown.filter((t) => t.active && t.def.id === 'kunai').length).toBeLessThanOrEqual(1); });
+});
+describe('yapay zekâ', () => {
+  it('her platforma çıkıp hedefine ulaşır', () => {
+    for (const ar of arenas) for (const [i, pl] of ar.platforms.entries()) {
+      const w = new World(ar, 5 + i), a = w.add(new Fighter('A', 'red', { ...loadouts.rival, armor: 'plate' }), new BotAI('melee', 0.5)), b = w.add(new Fighter('B', 'blue', loadouts.player)); w.goal = 99;
+      b.spawn(pl.x + pl.w / 2, 1, pl.y); b.role.hp; let ok = false; w.bus.on('swing', (e) => { if (e.who === a && Math.abs(a.y - pl.y) < 5) ok = true; }); run(w, 16, () => { b.hp = 100; }); expect(ok, `${ar.id}/${pl.id}`).toBe(true);
     }
   });
+  it('görmediğine ok atmaz', () => { const w = new World(arenas[0], 4), a = w.add(new Fighter('A', 'red', loadouts.rival), new BotAI('archer', 0.9)), b = w.add(new Fighter('B', 'blue', loadouts.player)); w.goal = 1e9; w.bus.on('shot', (e) => { if (e.who === a) expect(Math.abs(a.x - b.x)).toBeLessThan(balance.ai.visibleRange + 90); }); run(w, 30, () => { b.hp = 100; }); });
+});
+describe('maçlar', () => {
+  const all: Request[] = [...campaign.map((_, index) => ({ kind: 'stage' as const, index })), ...(Object.keys(modes) as (keyof typeof modes)[]).map((id) => ({ kind: 'mode' as const, id })), { kind: 'practice' }];
+  it('her bölüm ve mod kurulur, oynanır, sayılar bozulmaz', () => {
+    for (const r of all) { const m = createMatch(r, freshSave(), 9); m.world.setBrain(m.player, new BotAI('balanced', 0.6)); run(m.world, 25, () => m.tick(DT)); for (const f of m.world.fighters) expect(Number.isFinite(f.x + f.y + f.hp + f.bones.handN.x + f.bones.head.y), JSON.stringify(r)).toBe(true); }
+  }, 60000);
+  it('kral ölünce maç kaybedilir', () => { const m = createMatch({ kind: 'mode', id: 'king' }, freshSave(), 2); let won: boolean | null = null; m.world.bus.on('finish', (e) => (won = e.won)); run(m.world, 200, () => m.tick(DT)); expect(won).toBe(false); }, 30000);
+  it('sonsuz modda ilk rakip ölünce maç bitmez, dalgalar sürer', () => { const m = createMatch({ kind: 'mode', id: 'paladin' }, freshSave(), 2); m.world.setBrain(m.player, new BotAI('melee', 0.9)); let done = false; m.world.bus.on('finish', () => (done = true)); run(m.world, 60, () => { m.tick(DT); m.player.hp = 100; }); expect(done).toBe(false); expect(m.world.score.blue).toBeGreaterThan(3); });
+  it('ilk geçiş tam, tekrar daha az ödül verir', () => { const r = { kind: 'stage' as const, index: 4 }; expect(rewardFor(r, true, 5, 1, 4)).toBeGreaterThan(rewardFor(r, true, 5, 1, 9)); expect(rewardFor(r, false, 2, 0, 4)).toBeGreaterThan(0); });
+});
+describe('kayıt', () => {
+  it('dışa aktarılan kayıt aynen geri gelir', () => { const s = new SaveManager(); s.data.gold = 777; s.data.cleared = 6; s.data.stock.shuriken = 8; const j = s.export(); s.reset(); expect(s.data.gold).not.toBe(777); expect(s.import(j)).toBe(true); expect(s.data.gold).toBe(777); expect(s.data.stock.shuriken).toBe(8); });
+  it('bozuk kayıt oyunu bozmaz', () => { expect(cleanSave(null)).toBe(null); expect(cleanSave({ v: 1 })).toBe(null); const d = cleanSave({ v: 2, gold: 'x', cleared: 999, owned: { yok: 5 }, team: [{ armor: 'yok' }], boosts: [NaN], wardrobe: ['yok'] })!; expect(d.gold).toBe(freshSave().gold); expect(d.cleared).toBe(campaign.length); expect(d.team[0].armor).toBe('apprentice'); expect(d.wardrobe).toEqual(['apprentice']); expect(d.owned.yok).toBeUndefined(); });
+  it('altın yetmezse ya da bölüm kapalıysa alınmaz; bir parça iki kişiye takılmaz', () => {
+    const s = new SaveManager(); s.data.gold = 0; expect(s.buy('melee', 'dagger')).toBe(false); s.data.gold = 1e6; expect(s.buy('melee', 'katana')).toBe(false); s.data.cleared = 23; expect(s.buy('armor', 'king')).toBe(true); expect(s.equip(0, 'armor', 'king')).toBe(true); expect(s.data.wardrobe).toContain('king'); expect(s.equip(1, 'armor', 'king')).toBe(false); s.buy('armor', 'king'); expect(s.equip(1, 'armor', 'king')).toBe(true);
+  });
+  it('yoldaşlar sırayla katılır', () => { for (const q of squad) expect(campaign[q.from].allies).toBeGreaterThan(0); });
 });

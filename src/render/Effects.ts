@@ -4,22 +4,28 @@ import { clamp, type Vec } from '../core/math';
 type Img = Phaser.GameObjects.Image;
 interface Bit { img: Img; on: boolean; vx: number; vy: number; g: number; drag: number; spin: number; age: number; life: number; s0: number; s1: number; a: number; floor: number; aim: boolean }
 interface Note { t: Phaser.GameObjects.Text; age: number; on: boolean; big: boolean; vx: number }
-interface Opt { tint?: number; vx?: number; vy?: number; g?: number; drag?: number; spin?: number; life?: number; s0?: number; s1?: number; a?: number; add?: boolean; aim?: boolean; floor?: number; depth?: number }
+interface Opt { tint?: number; vx?: number; vy?: number; g?: number; drag?: number; spin?: number; life?: number; s0?: number; s1?: number; a?: number; add?: boolean; aim?: boolean; floor?: number; depth?: number; flat?: boolean }
 
 /** Parçacık ve hasar yazısı havuzu. Maç sırasında yeni nesne yaratılmaz. */
 export class Effects {
   private bits: Bit[] = []; private next = 0; private notes: Note[] = []; private noteI = 0;
   private trails: Phaser.GameObjects.Graphics; private puffT = 0; private leafT = 0;
   showNumbers = true;
+  /** Grafik ayarı değişince havuz yeniden boyutlanır. */
+  resize(scene: Phaser.Scene, n: number) {
+    while (this.bits.length > n) this.bits.pop()!.img.destroy(); this.next = 0;
+    while (this.bits.length < n) this.bits.push({ img: scene.add.image(0, 0, 'scenery', 'chip').setVisible(false).setDepth(15), on: false, vx: 0, vy: 0, g: 0, drag: 0, spin: 0, age: 0, life: 1, s0: 1, s1: 1, a: 1, floor: 0, aim: false });
+  }
+  clear() { for (const b of this.bits) { b.on = false; b.img.setVisible(false); } for (const n of this.notes) { n.on = false; n.t.setVisible(false); } }
   constructor(scene: Phaser.Scene, n: number) {
-    for (let i = 0; i < n; i++) this.bits.push({ img: scene.add.image(0, 0, 'scenery', 'chip').setVisible(false).setDepth(15), on: false, vx: 0, vy: 0, g: 0, drag: 0, spin: 0, age: 0, life: 1, s0: 1, s1: 1, a: 1, floor: 0, aim: false });
+    this.resize(scene, n);
     for (let i = 0; i < 14; i++) this.notes.push({ t: scene.add.text(0, 0, '', { fontFamily: 'Grenze', fontStyle: '600', fontSize: '60px', color: '#fff', stroke: '#231914', strokeThickness: 11 }).setOrigin(0.5).setDepth(22).setVisible(false), age: 0, on: false, big: false, vx: 0 });
     this.trails = scene.add.graphics().setDepth(12);
   }
   spawn(frame: string, x: number, y: number, o: Opt = {}) {
     const b = this.bits[this.next]; this.next = (this.next + 1) % this.bits.length;
     b.on = true; b.age = 0; b.vx = o.vx ?? 0; b.vy = o.vy ?? 0; b.g = o.g ?? 0; b.drag = o.drag ?? 0; b.spin = o.spin ?? 0; b.life = o.life ?? 0.4; b.s0 = o.s0 ?? 1; b.s1 = o.s1 ?? 0; b.a = o.a ?? 1; b.floor = o.floor ?? 1e4; b.aim = o.aim ?? false;
-    b.img.setTexture('scenery', frame).setPosition(x, y).setVisible(true).setTint(o.tint ?? 0xffffff).setBlendMode(o.add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL).setRotation(b.aim ? Math.atan2(b.vy, b.vx) : Math.random() * 6).setScale(b.s0 / 2).setAlpha(b.a).setDepth(o.depth ?? 15);
+    b.img.setTexture('scenery', frame).setPosition(x, y).setVisible(true).setTint(o.tint ?? 0xffffff).setBlendMode(o.add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL).setRotation(b.aim ? Math.atan2(b.vy, b.vx) : o.flat ? 0 : Math.random() * 6).setScale(b.s0 / 2).setAlpha(b.a).setDepth(o.depth ?? 15);
   }
   sparks(x: number, y: number, dir: number, n: number, metal: boolean) {
     this.spawn('burst', x, y, { tint: 0xfff3cf, life: 0.09, s0: metal ? 0.9 : 0.6, s1: 1.3 });
@@ -30,16 +36,29 @@ export class Effects {
     for (let i = 0; i < (heavy ? 11 : 6); i++) { const a = (Math.random() - 0.5) * 1.5, v = 130 + Math.random() * (heavy ? 420 : 260); this.spawn('chip', x, y, { tint: i % 3 ? 0x9c3127 : 0xe9d9b4, vx: Math.cos(a) * v * dir, vy: Math.sin(a) * v - 110, g: 1300, life: 0.3 + Math.random() * 0.2, s0: 1, s1: 0.3, aim: true }); }
   }
   dust(x: number, y: number, n: number, power = 1) { for (let i = 0; i < n; i++) this.spawn('puff', x + (Math.random() - 0.5) * 26, y - 4, { tint: 0xcdb083, vx: (Math.random() - 0.5) * 150 * power, vy: -Math.random() * 46 * power, drag: 3, life: 0.4 + Math.random() * 0.25, s0: 0.5, s1: 1.4 * power, a: 0.55, depth: 8 }); }
-  rune(x: number, y: number) { for (let i = 0; i < 14; i++) this.spawn('puff', x + (Math.random() - 0.5) * 50, y - Math.random() * 170, { tint: 0xf4ead0, vy: -60 - Math.random() * 60, life: 0.5 + Math.random() * 0.3, s0: 0.6, s1: 0.1, a: 0.7 }); }
   note(text: string, x: number, y: number, col: string, big: boolean) {
     if (!this.showNumbers) return;
     const n = this.notes[this.noteI]; this.noteI = (this.noteI + 1) % this.notes.length;
     n.on = true; n.age = 0; n.big = big; n.vx = (Math.random() - 0.5) * 40; n.t.setText(text).setColor(col).setPosition(x, y).setVisible(true).setAlpha(1);
   }
-  ambient(x: number, vw: number, top: number, forge: number, dt: number) {
-    this.leafT -= dt; this.puffT -= dt;
-    if (this.leafT <= 0) { this.leafT = 0.9 + Math.random(); this.spawn('leaf', x + (Math.random() - 0.3) * vw, top, { tint: [0xb98a3c, 0x8a9150, 0xa8623a][Math.floor(Math.random() * 3)], vx: -36 - Math.random() * 40, vy: 38 + Math.random() * 26, spin: 1.4, life: 9, s0: 1, s1: 1, a: 0.9, depth: 7 }); }
-    if (this.puffT <= 0) { this.puffT = 0.26; this.spawn('puff', forge, -388, { tint: 0x8d857c, vx: -14 - Math.random() * 14, vy: -40, life: 3.4, s0: 1, s1: 4.4, a: 0.3, depth: 5 }); if (Math.random() < 0.6) this.spawn('chip', forge + (Math.random() - 0.5) * 44, -74, { tint: 0xffa44a, vx: (Math.random() - 0.5) * 34, vy: -70 - Math.random() * 60, life: 0.7, s0: 0.45, s1: 0.1, depth: 7.5, aim: true }); }
+  /** Işınlanma: yerde rün halkası, yukarı süzülen soluk ışık. */
+  teleport(x: number, y: number, tint: number, out: boolean) {
+    this.spawn('ring', x, y - 2, { tint, life: out ? 0.5 : 0.75, s0: out ? 0.5 : 1.15, s1: out ? 1.2 : 0.7, a: 0.95, flat: true, depth: 9.5 }); this.spawn('beam', x, y - 98, { tint, life: 0.42, s0: 1, s1: 1.1, a: 0.55, flat: true, depth: 9.6 });
+    for (let i = 0; i < 12; i++) this.spawn('chip', x + (Math.random() - 0.5) * 60, y - Math.random() * 130, { tint, vy: -70 - Math.random() * 90, life: 0.45 + Math.random() * 0.35, s0: 0.7, s1: 0.1, a: 0.85, aim: true });
+  }
+  aura(x: number, y: number, tint: number) { this.spawn('chip', x + (Math.random() - 0.5) * 46, y - 20 - Math.random() * 140, { tint, vy: -60 - Math.random() * 40, life: 0.5, s0: 0.6, s1: 0.1, a: 0.9, aim: true }); }
+  /** Mekânın havası: yaprak, kar, kıvılcım, ateş böceği... */
+  weather(kind: string, x: number, vw: number, y: number, vh: number, chimney: number | null, dt: number) {
+    this.leafT -= dt; this.puffT -= dt; const R = Math.random, top = y - vh / 2 - 20, X = x + (R() - 0.5) * vw * 1.2;
+    if (this.leafT <= 0) switch (kind) {
+      case 'snow': this.leafT = 0.05; this.spawn('puff', X, top, { tint: 0xffffff, vx: -30 - R() * 40, vy: 70 + R() * 70, life: 7, s0: 0.14 + R() * 0.2, s1: 0.2, a: 0.95, depth: R() < 0.4 ? 19 : 7 }); break;
+      case 'embers': this.leafT = 0.09; this.spawn('chip', X, y + vh / 2, { tint: R() < 0.5 ? 0xffa44a : 0xff7a3a, vx: (R() - 0.5) * 60, vy: -60 - R() * 90, life: 4, s0: 0.6, s1: 0.1, a: 0.9, depth: R() < 0.3 ? 19 : 7, aim: true }); break;
+      case 'fireflies': this.leafT = 0.3; this.spawn('puff', X, -30 - R() * 220, { tint: 0xe8f08a, vx: (R() - 0.5) * 40, vy: (R() - 0.5) * 30, life: 2.6, s0: 0.26, s1: 0.1, a: 0.9, depth: 7 }); break;
+      case 'motes': this.leafT = 0.18; this.spawn('puff', X, y + (R() - 0.5) * vh, { tint: 0xfff0c0, vx: 8 + R() * 14, vy: -4 - R() * 10, life: 4, s0: 0.16, s1: 0.1, a: 0.6, depth: R() < 0.3 ? 19 : 7 }); break;
+      case 'wind': this.leafT = 0.5; this.spawn('chip', x - vw * 0.6, y + (R() - 0.7) * vh, { tint: 0xffffff, vx: 700 + R() * 300, life: 2, s0: 2.4, s1: 2.4, a: 0.22, depth: 7, aim: true }); break;
+      default: this.leafT = 0.9 + R(); this.spawn('leaf', X, top, { tint: kind === 'pennant' ? [0xa63a31, 0xe2d4ae, 0x3b6592][Math.floor(R() * 3)] : [0xb98a3c, 0x8a9150, 0xa8623a][Math.floor(R() * 3)], vx: -36 - R() * 40, vy: 38 + R() * 26, spin: 1.4, life: 9, s0: 1, s1: 1, a: 0.9, depth: 7 });
+    }
+    if (chimney !== null && this.puffT <= 0) { this.puffT = 0.26; this.spawn('puff', chimney, -388, { tint: 0x8d857c, vx: -14 - R() * 14, vy: -40, life: 3.4, s0: 1, s1: 4.4, a: 0.3, depth: 5 }); }
   }
   /** Silahın geçtiği yayı ince, soluk bir iz olarak çizer. */
   trail(clear: boolean, pts: Vec[], tint: number, a: number) {
