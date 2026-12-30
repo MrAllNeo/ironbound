@@ -108,6 +108,7 @@ table{border-collapse:collapse;width:100%;font-size:18px;background:#10111dcc;bo
 #stick i{position:absolute;border-radius:50%;background:#ffffff66;border:3px solid #ffffff99}
 .keys button{position:absolute;border-radius:50%;background:#0d0f1bb8;border:3px solid #ffffff66;display:grid;place-items:center}
 .keys svg{width:44%;height:44%}.keys .hit{background:#f0bf68e6;color:#20160a}
+.keys .off{opacity:.38}
 .keys .k-attack{background:#b8362ae0;border-color:#ffb09a}
 .keys .k-order{border-color:#7fc4ff}
 [data-scene=settings] .keys,[data-scene=settings] #stick{pointer-events:none}

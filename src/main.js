@@ -419,7 +419,7 @@ function command(a) {
   const c = {
     move: stickX || (down('right') ? 1 : 0) - (down('left') ? 1 : 0),
     jump: taps.has('jump'), jumpHeld: down('jump'), down: down('down') || stickY > 0.72,
-    attack: down('attack') || taps.has('attack'), attackHit: taps.has('attack'), block: down('block'), dash: taps.has('dash'), swap: taps.has('swap'), toss: taps.has('toss'), armor: taps.has('armor'),
+    attack: down('attack') || taps.has('attack'), attackHit: taps.has('attack'), block: down('block'), blockHit: taps.has('block'), dash: taps.has('dash'), swap: taps.has('swap'), toss: taps.has('toss'), armor: taps.has('armor'),
   }
   if (pointer) Object.assign(c, { aimX: toWorld(pointer).x, aimY: toWorld(pointer).y })
   else if (drag?.on) {
@@ -469,12 +469,26 @@ function stick(e) {
     el.firstChild.style.transform = `translate(${clamp(dx, -1, 1) * R}px,${stickY * R}px)`
   }
 }
+// Parmak iki düğmenin arasına ya da kenarına denk gelirse en yakın düğme sayılır.
+function nearKey(e) {
+  let best = null,
+    least = 30 * scale
+  for (const el of ui.querySelectorAll('.keys [data-key]')) {
+    const r = el.getBoundingClientRect(),
+      d = Math.hypot(e.clientX - r.x - r.width / 2, e.clientY - r.y - r.height / 2) - r.width / 2
+    if (d < least) {
+      least = d
+      best = el
+    }
+  }
+  return best
+}
 ui.addEventListener('pointerdown', (e) => {
   sound.unlock()
   if (scene !== 'combat' || e.target.closest('[data-go]')) return
   if (skip()) return
   e.preventDefault()
-  const key = e.target.closest('[data-key]')
+  const key = e.target.closest('[data-key]') || (e.pointerType !== 'mouse' && nearKey(e))
   if (e.pointerType !== 'mouse') pointer = null
   if (key) {
     key.classList.add('hit')
@@ -502,7 +516,7 @@ addEventListener('pointermove', (e) => {
       dx = p.x - drag.x0,
       dy = p.y - drag.y0,
       d = Math.hypot(dx, dy)
-    if (d > 20 * S.pad) Object.assign(drag, { x: (dx / d) * 30, y: (dy / d) * 30, on: true })
+    if (d > 30 * S.pad) Object.assign(drag, { x: (dx / d) * 30, y: (dy / d) * 30, on: true })
   } else if (e.pointerType === 'mouse') pointer = position(e)
 })
 function lift(e) {
@@ -515,7 +529,10 @@ function lift(e) {
     if ($('stick')) layPad()
   }
   // Ok, parmak kalktığı andaki yöne gitsin diye nişan bir kare daha yaşar.
-  if (drag?.id === e.pointerId) setTimeout(() => (drag = null), 40)
+  if (drag?.id === e.pointerId) {
+    const old = drag
+    setTimeout(() => drag === old && (drag = null), 40)
+  }
 }
 addEventListener('pointerup', lift)
 addEventListener('pointercancel', lift)
@@ -708,6 +725,8 @@ function frame(t) {
   last = t
   if (scene === 'combat' && match) {
     const m = match
+    // Yerdeyken ya da geri sayımda basılanlar birikip doğunca hep birden patlamasın.
+    if (m.phase === 'intro' || m.player.dead) taps.clear()
     acc += dt * (m.slowmo > 0 ? (m.phase === 'end' ? 0.22 : 0.4) : 1)
     let first = true
     while (acc >= STEP) {
@@ -727,7 +746,19 @@ function frame(t) {
     drain()
     if (mobile) {
       const el = ui.querySelector('.k-toss')
-      if (el && el.dataset.n !== String(m.player.ammo)) el.dataset.n = m.player.ammo
+      if (el && el.dataset.n !== String(p.ammo)) el.dataset.n = p.ammo
+      // Şu an iş görmeyecek düğme sönük durur; saldırı düğmesi elindekini gösterir.
+      const off = (k, v) => ui.querySelector('.k-' + k)?.classList.toggle('off', !!v)
+      off('toss', p.ammo <= 0)
+      off('armor', p.spare == null || p.gearCd > 0)
+      off('dash', p.energy < m.dashCost(p))
+      off('block', p.shieldDown > 0)
+      const hit = ui.querySelector('.k-attack'),
+        what = p.bow ? 'bow' : 'sword'
+      if (hit && hit.dataset.what !== what) {
+        hit.dataset.what = what
+        hit.innerHTML = icon(what)
+      }
     }
     paint(m, t / 1000, dt, { mobile, pad: S.pad, pointer: mobile ? null : pointer, aim: pointer && !mobile ? toWorld(pointer) : null, shake: S.shake, fell: info.fell, hint: info.hint, order: hasMates() ? orders[m.order] : '' })
     if (m.phase === 'end' && m.endTime > 2.1) finish()

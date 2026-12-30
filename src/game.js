@@ -196,7 +196,7 @@ export class Match {
     spots.sort((p, q) => q[0] - p[0])
     let [, x, y] = spots[Math.floor(this.rnd() * Math.min(3, spots.length))]
     if (a.home) [x, y] = a.home
-    Object.assign(a, { x, y, vx: 0, vy: 0, hp: a.max, energy: a.st.stamina, dead: 0, grounded: true, swing: 0, contact: 0, draw: 0, bow: a.brain.bow ?? false, block: false, dir: x < 1500 ? 1 : -1, last: null, flow: 0, ammo: a.st.ammo, dots: {}, calm: 0 })
+    Object.assign(a, { want: {}, quick: false, hold: 0, buffer: 0, x, y, vx: 0, vy: 0, hp: a.max, energy: a.st.stamina, dead: 0, grounded: true, swing: 0, contact: 0, draw: 0, bow: a.brain.bow ?? false, block: false, dir: x < 1500 ? 1 : -1, last: null, flow: 0, ammo: a.st.ammo, dots: {}, calm: 0 })
     for (const k of timers) a[k] = 0
     a.inv = first ? 0 : 1.3
     a.brain.path = null
@@ -232,8 +232,35 @@ export class Match {
     this.labels.push({ x: a.x + (Math.random() - 0.5) * 26, y: a.y - 118 + dy, txt, color, l: big ? 0.95 : 0.7, full: big ? 0.95 : 0.7, big })
   }
   // cmd: { move, jump, jumpHeld, down, attack, attackHit, block, dash, swap, toss, armor, aimX, aimY }
+  // Oyuncunun bastığı düğme o an yapılamıyorsa kısa süre akılda tutulur, ilk fırsatta yapılır.
+  recall(a, c, dt) {
+    const w = (a.want ||= {}),
+      no = (txt) => this.label(a, txt, '#ffb08a', false, -34)
+    if (c.dash && !(a.dash > 0) && a.energy < this.dashCost(a)) no('Nefesin yetmiyor')
+    if (c.toss && a.ammo <= 0) no('Fırlatacak kalmadı')
+    if (c.armor && a.spare == null) no('Yedek zırh seçmedin')
+    if (c.blockHit && a.shieldDown > 0) no('Kalkanın düştü')
+    for (const k in KEEP) {
+      w[k] = c[k] ? KEEP[k] : Math.max(0, (w[k] || 0) - dt)
+      if (!(a.stun > 0)) c[k] = w[k] > 0
+    }
+    if (!(a.stun > 0)) w.jump = 0
+    if (c.attackHit) a.buffer = 0.7
+    if (c.blockHit) {
+      w.guard = true
+      w.block = 0.18
+      // Elinde yay varken kalkana basarsan kılıca geçip siper alırsın.
+      if (a.bow && !(a.draw > 0) && !(a.stun > 0)) c.swap = true
+    } else w.block = Math.max(0, (w.block || 0) - dt)
+    if (w.block > 0) c.block = true
+  }
+  dashCost(a) {
+    return a.wind > 0 ? 0 : { hafif: 18, orta: 25, agir: 32 }[items[a.gear[1]].cls] * a.st.dash
+  }
   control(a, c, dt) {
     const st = a.st
+    if (a.human) this.recall(a, c, dt)
+    const want = a.want || {}
     let speed = st.speed * (a.wind > 0 ? 1.3 : 1) * (a.slow > 0 ? 0.62 : 1)
     if (a.stun > 0) {
       a.block = false
@@ -253,25 +280,35 @@ export class Match {
       a.bow = !a.bow
       a.draw = 0
       a.swapCd = 0.2
+      want.swap = 0
       a.cd = Math.max(a.cd, 0.1)
       this.sfx('equip', a)
     }
-    if (c.armor && a.spare != null && !(a.gearCd > 0) && !a.swing) this.swapArmor(a)
+    if (c.armor && a.spare != null && !(a.gearCd > 0) && !a.swing) {
+      this.swapArmor(a)
+      want.armor = 0
+    }
 
-    const canBlock = !a.bow && !a.swing && !(a.dash > 0) && !(a.shieldDown > 0) && a.energy > 4
+    const canBlock = !a.bow && !a.swing && !(a.dash > 0) && !(a.shieldDown > 0) && a.energy > 4 && !(a.human && a.buffer > 0 && a.cd <= 0)
     if (c.block && a.draw > 0) {
       a.draw = 0
+      a.quick = false
       a.needRelease = true
     }
     if (c.block && canBlock) {
-      if (!a.block) a.parry = st.parry
+      // Savuşturma yeni basışa verilir; düğmeyi basılı tutmak her vuruştan sonra bedava savuşturma vermez.
+      if (!a.block && (c.blockHit === undefined || want.guard)) a.parry = st.parry
+      want.guard = false
       a.block = true
     } else a.block = false
 
-    if (c.dash && !(a.dash > 0) && !(a.dashCd > 0) && !a.swing) {
-      const cost = a.wind > 0 ? 0 : { hafif: 18, orta: 25, agir: 32 }[items[a.gear[1]].cls] * st.dash
+    if (c.dash && !(a.dash > 0) && !(a.dashCd > 0) && (!a.swing || a.contact <= 0)) {
+      const cost = this.dashCost(a)
       if (a.energy >= cost) {
         a.energy -= cost
+        // Vuruş indikten sonra kaçış, savurmanın sonunu beklemez.
+        a.swing = 0
+        want.dash = 0
         a.dash = 0.2
         a.dashCd = 0.42
         a.rollDir = Math.sign(c.move) || a.dir
@@ -310,7 +347,11 @@ export class Match {
       a.grounded = false
       a.y += 3
     }
-    if (c.toss && a.ammo > 0 && !(a.throwing > 0) && !a.swing && !a.block && a.draw <= 0) this.toss(a, c)
+    if (c.toss && a.ammo > 0 && !(a.throwing > 0) && !a.swing && (a.human || !a.block) && a.draw <= 0) {
+      this.toss(a, c)
+      a.block = false
+      want.toss = 0
+    }
 
     if (a.bow) this.archery(a, c, dt)
     else this.melee(a, c, dt)
@@ -360,7 +401,8 @@ export class Match {
   }
   // Basınca vurur. Basılı tutarsan aynı hareket ağır vuruşa döner; gecikme yok.
   melee(a, c, dt) {
-    if (c.attackHit) a.buffer = 0.18
+    if (c.attackHit && !a.human) a.buffer = 0.18
+    a.hold = a.human && c.attack && !a.swing && a.cd <= 0 && !a.block && !(a.dash > 0) ? (a.hold || 0) + dt : 0
     if (a.swing > 0) {
       const p = 1 - a.swing / a.span
       if (!a.powerStrike && p > 0.27 && p < 0.42 && c.attack && !a.judged) {
@@ -385,17 +427,29 @@ export class Match {
       a.buffer = 0
       a.judged = false
       this.begin(a, false)
+    } else if (a.hold > 0.1 && !(a.throwing > 0)) {
+      // Düğmeyi bırakmadıysan vurmaya devam eder; nefesi yalnız ilk ağır vuruş harcar.
+      a.hold = 0
+      a.judged = true
+      this.begin(a, false)
     }
   }
   archery(a, c, dt) {
     if (!c.attack) a.needRelease = false
-    if (c.attack && !a.needRelease && a.cd <= 0 && !(a.dash > 0)) {
+    // Yayda kısa dokunuş da ok atar: gerilme en az yüzde 40'a varınca bırakılır.
+    if (a.human && a.buffer > 0 && a.cd <= 0 && !(a.dash > 0) && !a.needRelease) {
+      if (!a.draw) a.quick = true
+      a.buffer = 0
+    }
+    if (a.draw >= 0.4) a.quick = false
+    const pull = c.attack || a.quick
+    if (pull && !a.needRelease && a.cd <= 0 && !(a.dash > 0)) {
       if (!a.draw) this.sfx('draw', a, { len: a.st.draw })
       const was = a.draw
       a.draw = Math.min(1, a.draw + dt / a.st.draw)
       a.held = a.draw >= 1 ? (a.held || 0) + dt : 0
       if (a.draw >= 1 && was < 1) this.sfx('nock', a)
-    } else if (a.draw > 0 && !c.attack) {
+    } else if (a.draw > 0 && !pull) {
       if (a.draw > 0.14) this.loose(a)
       a.draw = 0
       a.held = 0
@@ -999,6 +1053,8 @@ export class Match {
     for (const a of this.fighters) if (a.arrows) a.arrows = a.dead && a.dead < 0.4 ? null : a.arrows.filter((p) => (p.l -= dt) > 0)
   }
 }
+// Bir basışın kaç saniye akılda kalacağı.
+const KEEP = { dash: 0.35, swap: 0.6, toss: 0.6, armor: 0.6, jump: 0.3 }
 const timers = ['cd', 'gearCd', 'swapCd', 'throwing', 'slow', 'drop', 'parry', 'inv', 'dash', 'dashCd', 'hurt', 'landing', 'stun', 'edge', 'riposte', 'buffer', 'shoved', 'grace', 'jumpBuf', 'chainTime', 'multiTime', 'staggerTime', 'rage', 'wind', 'marker', 'loosed', 'wound', 'shieldDown', 'guarded', 'guardPop', 'lion']
 const looksWood = (a) => items[a.gear[1]].cls === 'hafif' || a.gear[1] === 12
 export { boost }

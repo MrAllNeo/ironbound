@@ -227,3 +227,61 @@ test('Kapı kapanınca kimse içinde kalmaz, çöken zemin geri gelir', () => {
   steps(c, 5.5, () => {})
   assert.equal(c.arena.ledges[c.base.ledges.length][1], y)
 })
+
+// ---------- Düğmeler: basılan hiçbir şey boşa gitmemeli
+const alone = () => {
+  const m = new Match({ arena: 0, format: [1, 1], target: 9, roster: [
+    { name: 'S', human: true, gear: [1, 9, 14, 17, 40, 50] },
+    { name: 'R', gear: [1, 9, 14, 17, 40, 50] },
+  ] })
+  while (m.phase === 'intro') m.tick(1 / 90, () => ({}))
+  m.fighters[1].dead = 1e6
+  const log = []
+  const old = m.sfx.bind(m)
+  m.sfx = (k, a, x) => (a === m.player && log.push(k), old(k, a, x))
+  // tuşlar: { ad: [bas, bırak] } saniye
+  const run = (sec, keys) => {
+    const hits = { attack: 'attackHit', block: 'blockHit' }
+    for (let i = 0; i < sec * 90; i++) m.tick(1 / 90, () => {
+      const c = { blockHit: false, attackHit: false }
+      for (const [k, [a, b]] of keys) {
+        const on = i / 90 >= a && i / 90 < b, first = on && (i - 1) / 90 < a
+        if (k === 'attack' || k === 'block') { c[k] ||= on; c[hits[k]] ||= first }
+        else c[k] ||= first
+      }
+      return c
+    })
+    return log
+  }
+  return { m, p: m.player, log, run }
+}
+const count = (l, k) => l.filter((q) => q === k).length
+test('Vuruş sürerken basılan her düğme sırasını bekler', () => {
+  for (const [key, snd] of [['dash', 'dash'], ['toss', 'throw'], ['swap', 'equip']]) {
+    const { run } = alone()
+    assert.equal(count(run(1.5, [['attack', [0.1, 0.15]], [key, [0.18, 0.22]]]), snd), 1, key)
+  }
+})
+test('Kalkan basılıyken saldırı vurur, sonra kalkan geri kalkar', () => {
+  const { p, run } = alone()
+  assert.equal(count(run(1.5, [['block', [0.1, 9]], ['attack', [0.5, 0.55]]]), 'swing'), 1)
+  assert(p.block)
+})
+test('Yayda kısa dokunuş tek ok atar, kalkan düğmesi kılıca geçirir', () => {
+  const { p, run } = alone()
+  p.bow = true
+  assert.equal(count(run(2, [['attack', [0.1, 0.14]]]), 'release'), 1)
+  run(0.6, [['block', [0.1, 9]]])
+  assert(!p.bow && p.block)
+})
+test('Saldırı basılı tutulunca vuruş sürer, tek basış tek vuruştur', () => {
+  assert(count(alone().run(3, [['attack', [0.1, 3]]]), 'swing') >= 3)
+  assert.equal(count(alone().run(3, [['attack', [0.1, 0.15]]]), 'swing'), 1)
+})
+test('Sersemken basılan kaçış ve zıplama ayılınca yapılır, tek kez', () => {
+  for (const [key, snd] of [['dash', 'dash'], ['jump', 'jump']]) {
+    const { p, run } = alone()
+    p.stun = 0.25
+    assert.equal(count(run(1.5, [[key, [0.05, 0.1]]]), snd), 1, key)
+  }
+})

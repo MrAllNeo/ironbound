@@ -45,6 +45,19 @@ public class Oyun extends Activity {
     s.setAllowContentAccess(false);
     s.setAllowFileAccess(true);
     s.setUserAgentString(s.getUserAgentString() + " KulArenasiApp");
+    // Kenardaki düğmelere dokunuş telefonun "geri" hareketi sanılmasın (Android 10 ve üstü).
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+      web.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+        @Override
+        public void onLayoutChange(View v, int l, int t, int r, int b, int a1, int a2, int a3, int a4) {
+          try {
+            java.util.List<android.graphics.Rect> all = java.util.Collections.singletonList(new android.graphics.Rect(0, 0, r - l, b - t));
+            View.class.getMethod("setSystemGestureExclusionRects", java.util.List.class).invoke(v, all);
+          } catch (Exception ignored) {
+          }
+        }
+      });
+    }
     setContentView(web);
     web.loadUrl("file:///android_asset/index.html");
     hide();
