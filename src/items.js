@@ -19,16 +19,16 @@ export const items = {
   1: { slot: 0, tier: 1, price: 220, name: 'Balta', kind: 'ezici', damage: 33, rate: 0.49, reach: 108,
     feel: { stop: 0.08, kb: 330, stagger: 0.24, stun: 0.55, heavy: 0.84, whiff: 0.2, breaks: 1.5, shake: 8 },
     perk: 'Ağır vuruşu uzun sersemletir, kalkanı çabuk kırar.' },
-  3: { slot: 0, tier: 2, price: 380, name: 'Mızrak', kind: 'delici', damage: 24, rate: 0.41, reach: 158,
+  3: { slot: 0, tier: 2, price: 380, name: 'Mızrak', kind: 'delici', damage: 26, rate: 0.4, reach: 158,
     feel: { stop: 0.045, kb: 400, stagger: 0.17, stun: 0.3, heavy: 0.74, whiff: 0.13, breaks: 0.9, shake: 4 },
     perk: 'En uzun menzil, iter. Dibine girene %30 az vurur.' },
-  4: { slot: 0, tier: 2, price: 420, name: 'Eğri kılıç', kind: 'kesici', damage: 21, rate: 0.29, reach: 110,
+  4: { slot: 0, tier: 2, price: 420, name: 'Eğri kılıç', kind: 'kesici', damage: 19, rate: 0.29, reach: 110,
     feel: { stop: 0.035, kb: 170, stagger: 0.15, stun: 0.28, heavy: 0.6, whiff: 0.06, breaks: 0.8, shake: 4 },
     perk: 'İsabet ettikçe hızlanır, ıskalayınca ritim bozulur.' },
-  2: { slot: 0, tier: 3, price: 760, name: 'Savaş çekici', kind: 'ezici', damage: 43, rate: 0.6, reach: 106,
+  2: { slot: 0, tier: 3, price: 760, name: 'Savaş çekici', kind: 'ezici', damage: 46, rate: 0.6, reach: 106,
     feel: { stop: 0.105, kb: 460, stagger: 0.3, stun: 0.5, heavy: 0.96, whiff: 0.27, breaks: 2.2, shake: 12 },
     perk: 'Ağır vuruş yeri sarsar, çevredeki herkesi savurur.' },
-  6: { slot: 0, tier: 3, price: 820, name: 'Büyük kılıç', kind: 'kesici', damage: 40, rate: 0.57, reach: 142,
+  6: { slot: 0, tier: 3, price: 820, name: 'Büyük kılıç', kind: 'kesici', damage: 43, rate: 0.57, reach: 142,
     feel: { stop: 0.08, kb: 380, stagger: 0.25, stun: 0.45, heavy: 0.92, whiff: 0.24, breaks: 1.5, shake: 10 },
     perk: 'Ağır vuruşa başladıysan darbe yesen de durmazsın.' },
   7: { slot: 0, tier: 4, price: 1500, name: 'Tırpan', kind: 'kesici', damage: 34, rate: 0.47, reach: 140,
@@ -40,7 +40,7 @@ export const items = {
     perk: 'Çift zıplama. Kaçış ucuz.' },
   9: { slot: 1, tier: 1, price: 0, name: 'Çelik zırh', cls: 'agir', hp: 38, guard: 0.27, speed: 266, weight: 1.45, air: 0,
     perk: 'Sağlam ve dengeli ağır zırh.' },
-  12: { slot: 1, tier: 2, price: 430, name: 'Ayaz postu', cls: 'orta', hp: 30, guard: 0.16, speed: 302, weight: 1.2, air: 0,
+  12: { slot: 1, tier: 2, price: 430, name: 'Ayaz postu', cls: 'orta', hp: 36, guard: 0.18, speed: 302, weight: 1.2, air: 0,
     perk: 'Yakın vuruşların rakibi yavaşlatır.' },
   10: { slot: 1, tier: 3, price: 780, name: 'Kara Muhafız zırhı', cls: 'agir', hp: 44, guard: 0.29, speed: 262, weight: 1.5, air: 0,
     perk: 'Tam anında bloktan sonra vuruşun %70 güçlü.' },
@@ -48,7 +48,7 @@ export const items = {
     perk: 'Çift zıplama. Havadan vuruşun %25 güçlü.' },
   20: { slot: 1, tier: 3, price: 900, name: 'Ronin kuşamı', cls: 'hafif', hp: 20, guard: 0.05, speed: 352, weight: 0.9, air: 1,
     perk: 'Çift zıplama. Kaçıştan sonraki vuruş %60 güçlü.' },
-  11: { slot: 1, tier: 4, price: 1300, name: 'Örs zırhı', cls: 'agir', hp: 56, guard: 0.32, speed: 224, weight: 2.4, air: 0,
+  11: { slot: 1, tier: 4, price: 1300, name: 'Örs zırhı', cls: 'agir', hp: 36, guard: 0.25, speed: 224, weight: 2.4, air: 0,
     perk: 'Sersemlemezsin, zor savrulursun. Çok yavaş.' },
   21: { slot: 1, tier: 4, price: 1600, name: 'Taç Yiyen zırhı', cls: 'orta', hp: 42, guard: 0.23, speed: 288, weight: 1.3, air: 0,
     perk: 'Her öldürme %30 can yeniler.' },
@@ -92,6 +92,8 @@ export const looks = {
 export const helmets = { 13: 'g0', 14: 'g1', 15: 'g2', 16: 'g3', 30: 'g4' }
 export const bows = { 17: ['b0', 61], 18: ['b0', 76], 19: ['b1', 68], 23: ['b2', 74] }
 
+// İki elli silahta kalkan sırta geçer: önün açık, arkan korunur.
+export const twoHanded = new Set([2, 6, 7])
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 // gear: [silah, zırh, miğfer, yay, fırlatmalık]
 export function fighterStats(gear, up = {}) {

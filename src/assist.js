@@ -14,7 +14,8 @@ export function target(m, a) {
   }
   return best
 }
-export function solve(a, f) {
+// Kalkanı dönük rakipte otomatik nişan bacağa iner; kafa vuruşu senin sürüklemene kalır.
+export function solve(a, f, shielded) {
   const bow = items[a.gear[3]],
     v = a.st.velocity * (0.45 + 0.55 * Math.max(0.6, a.draw || 1)),
     g = 900 * (bow.flat ? 0.3 : 1)
@@ -22,7 +23,7 @@ export function solve(a, f) {
     r = 0
   for (let i = 0; i < 3; i++) {
     const dx = Math.max(20, Math.abs(f.x + f.vx * t * 0.5 - a.x))
-    r = Math.atan2(f.y - 78 - (a.y - 128) - 0.5 * g * t * t, dx)
+    r = Math.atan2(f.y - (shielded ? 34 : 78) - (a.y - 128) - 0.5 * g * t * t, dx)
     t = dx / (v * Math.max(0.2, Math.cos(r)))
   }
   return r

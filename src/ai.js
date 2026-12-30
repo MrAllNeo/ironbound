@@ -1,4 +1,4 @@
-import { items, clamp } from './items.js'
+import { items, clamp, twoHanded } from './items.js'
 import { blocked, HW, TALL } from './physics.js'
 import { navigation, route, surfaceAt } from './nav.js'
 // Rakipler oyuncunun bastığı tuşların aynısını üretir. Gizli hız ya da hasar yok;
@@ -25,13 +25,18 @@ export function think(m, a, dt) {
   const dx = foe.x - a.x,
     dy = foe.y - a.y,
     far = Math.hypot(dx, dy)
-  const clear = !blocked(m.arena, a.x, a.y - 122, foe.x, foe.y - 90)
+  // Hedefin ekranında değilse ateş yok, sadece yaklaş. Yeni gördüyse önce tepki süresi geçer.
+  const clear = m.onScreen(a, foe) && !blocked(m.arena, a.x, a.y - 122, foe.x, foe.y - 90)
+  b.seen = clear ? (b.seen || 0) + dt : 0
+  const noticed = b.seen > 0.18 + (1 - a.skill) * 0.45
+  // Kalkanı bana dönük mü? Öyleyse açık yer kafa ya da bacak.
+  const shielded = m.shieldUp(foe) && !twoHanded.has(foe.gear[0]) && foe.dir === -Math.sign(dx)
   const reach = a.st.reach
   c.aimX = foe.x
   c.aimY = foe.y - 80
 
   // Silah seçimi: uzak ve açıksa yay, dibindeyse yakın silah.
-  const wantBow = far > (b.archer ? 250 : 430) && clear && far < 1250 && !(a.hp < a.max * 0.3 && !b.archer)
+  const wantBow = far > (b.archer ? 190 : 320) && clear && far < 1250 && !(a.hp < a.max * 0.3 && !b.archer)
   if (!a.draw && !a.swing && wantBow !== a.bow && !(a.swapCd > 0) && !b.wait) {
     c.swap = true
     b.wait = 0.5
@@ -61,11 +66,11 @@ export function think(m, a, dt) {
   }
 
   if (a.bow) {
-    const lead = aimAt(a, foe, a.skill, b, dt, R)
+    const lead = aimAt(a, foe, a.skill, b, dt, R, shielded)
     c.aimX = a.x + Math.cos(lead) * 300 * (Math.sign(dx) || 1)
     c.aimY = a.y - 122 + Math.sin(lead) * 300
     if (clear && far < 1300) {
-      if (!a.draw && !b.release && a.cd <= 0) {
+      if (!a.draw && !b.release && a.cd <= 0 && noticed) {
         b.full = 0.72 + R() * 0.28
         b.hold = (1 - a.skill) * 0.35 * R()
         c.attack = true
@@ -73,17 +78,18 @@ export function think(m, a, dt) {
         c.attack = a.draw < b.full || (b.hold -= dt) > 0
         if (!c.attack) b.release = 0.12 + (1 - a.skill) * 1.5 * R()
       }
-    } else c.attack = a.draw > 0 && a.draw < 1
+    } else if (a.draw > 0) c.block = true // görüş kapandı: oku indir
     if (far < 170 && a.energy > 40 && R() < dt * 2) c.dash = true
   } else if (!c.block) {
     const inReach = Math.abs(dx) < reach + 8 && Math.abs(dy) < 95
     if (inReach && a.cd <= 0 && !a.swing && !b.wait && !blocked(m.arena, a.x, a.y - 80, foe.x, foe.y - 70)) {
       c.attackHit = c.attack = true
-      b.heavy = a.energy > 30 && (foe.block || foe.stun > 0.3 ? R() < 0.75 : R() < 0.2)
+      b.heavy = a.energy > 30 && (foe.block || foe.stun > 0.3 ? R() < 0.75 : R() < (shielded ? 0.45 : 0.2))
+      if (shielded && R() < a.skill * 0.45) c.aimY = foe.y - 150
       b.wait = (1 - a.skill) * (0.14 + R() * 0.6)
     } else if (a.swing > 0) c.attack = b.heavy
     // Aradaki mesafe fırlatmalık için uygunsa.
-    if (a.ammo > 0 && far > 190 && far < 620 && clear && R() < dt * (0.5 + a.skill)) {
+    if (a.ammo > 0 && far > 190 && far < 620 && clear && noticed && R() < dt * (0.5 + a.skill)) {
       c.toss = true
       c.aimY = foe.y - 86 - far * 0.05
     }
@@ -108,21 +114,23 @@ function choose(m, a, old) {
   return best
 }
 // Yerçekimini ve hedefin hareketini hesaba katan nişan açısı, ustalığa göre hatalı.
-function aimAt(a, foe, skill, b, dt, R) {
+function aimAt(a, foe, skill, b, dt, R, shielded) {
   const bow = items[a.gear[3]],
     v = bow.velocity * (0.45 + 0.55 * Math.max(0.75, a.draw || 1)),
     g = 900 * (bow.flat ? 0.3 : 1)
   if (!b.aimSet || (b.aimSet -= dt) <= 0) {
     b.aimSet = 0.5 + R() * 0.5
     b.error = (R() + R() - 1) * (0.03 + (1 - skill) ** 2 * 0.24)
-    b.head = R() < 0.02 + skill * 0.2
+    const q = R()
+    b.head = q < 0.02 + skill * (shielded ? 0.26 : 0.2)
+    b.low = shielded && !b.head && R() < 0.15 + skill * 0.6
   }
   const y0 = a.y - 128
   let t = Math.abs(foe.x - a.x) / v,
     r = 0
   for (let i = 0; i < 3; i++) {
     const x = foe.x + foe.vx * t * (0.3 + skill * 0.65),
-      y = foe.y - (b.head ? 136 : 66) + (foe.grounded ? 0 : foe.vy * t * 0.5)
+      y = foe.y - (b.head ? 136 : b.low ? 32 : 66) + (foe.grounded ? 0 : foe.vy * t * 0.5)
     const dx = Math.max(20, Math.abs(x - a.x)),
       dy = y - y0
     r = Math.atan2(dy - 0.5 * g * t * t, dx)
@@ -187,7 +195,7 @@ function finishMove(m, a, b, c, nav, here, foe, clear, far, reach) {
   }
   if (!gs) gs = here
   // Yayla iyi görüş varsa koşturma: mesafeyi koru, sağa sola kay.
-  if (a.bow && clear && foe && far > 260) {
+  if (a.bow && clear && foe && far > 200) {
     if (!b.still) {
       b.still = 0.5 + R() * 0.9
       b.drift = R() < 0.35 ? 0 : R() < 0.5 ? -1 : 1

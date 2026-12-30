@@ -1,4 +1,4 @@
-import { items, fighterStats, clamp, boost } from './items.js'
+import { items, fighterStats, clamp, boost, twoHanded } from './items.js'
 import { arenas } from './arenas.js'
 import { step, inPit, blocked, HW, TALL, JUMP, AIRJUMP } from './physics.js'
 import { motionFor, CONTACT } from './moves.js'
@@ -47,7 +47,7 @@ export class Match {
   spawnNew(who, id, team, lonely) {
     const st = fighterStats(who.gear, who.up)
     // Eksik kişi başına dayanıklılık: 1v2v2'de tek kalan da kazanabilsin.
-    const hp = Math.round(st.hp * (1 + 0.75 * lonely))
+    const hp = Math.round(st.hp * (1 + 0.6 * lonely))
     const a = {
       id, team, name: who.name, face: who.face, human: !!who.human, skill: who.skill ?? 0.5, champion: !!who.champion,
       taste: who.taste ?? this.rnd(), gear: who.gear.slice(), up: who.up || {}, spare: who.spare, lonely, st, hp, max: hp,
@@ -141,7 +141,7 @@ export class Match {
     }
     if (c.armor && a.spare != null && !(a.gearCd > 0) && !a.swing) this.swapArmor(a)
 
-    const canBlock = !a.bow && !a.swing && !(a.dash > 0) && a.energy > 4
+    const canBlock = !a.bow && !a.swing && !(a.dash > 0) && !(a.shieldDown > 0) && a.energy > 4
     if (c.block && a.draw > 0) {
       a.draw = 0
       a.needRelease = true
@@ -324,7 +324,7 @@ export class Match {
     ;[a.gear[1], a.spare] = [a.spare, a.gear[1]]
     const share = a.hp / a.max
     a.st = fighterStats(a.gear, a.up)
-    a.max = Math.round(a.st.hp * (1 + 0.75 * a.lonely))
+    a.max = Math.round(a.st.hp * (1 + 0.6 * a.lonely))
     a.hp = Math.max(1, Math.round(a.max * share))
     a.gearCd = 2.5
     a.cd = Math.max(a.cd, 0.25)
@@ -341,7 +341,8 @@ export class Match {
     const reach = a.st.reach + (heavy ? 18 : 0) + (a.finisher ? 26 : 0)
     const dive = !a.grounded && a.vy > 330
     const oy = a.y - 88,
-      hits = []
+      hits = [],
+      lineAt = new Map()
     for (const b of this.foes(a)) {
       const dx = (b.x - a.x) * a.lockDir
       if (dx < -26 || dx > reach + 16) continue
@@ -349,6 +350,7 @@ export class Match {
       const pad = (a.motion === 2 ? 16 : heavy ? 74 : 50) + (dive ? 40 : 0)
       if (lineY < b.y - TALL - pad || lineY > b.y + pad) continue
       if (blocked(this.arena, a.x, oy, b.x, clamp(lineY, b.y - TALL + 8, b.y - 12))) continue
+      lineAt.set(b, lineY)
       hits.push([b, dx])
     }
     let k = heavy ? 1.65 * (a.gear[2] === 14 ? 1.15 : 1) : 1,
@@ -367,7 +369,7 @@ export class Match {
     for (const [b, dx] of hits) {
       const behind = w === 5 && b.dir === a.lockDir
       const near = w === 3 && dx < 62 ? 0.7 : 1
-      this.hit(a, b, a.st.damage * k * near * (behind ? 2 : 1), { heavy, kind: it.kind, feel: f, w, tag: behind ? 'ARKADAN ' : tag })
+      this.hit(a, b, a.st.damage * k * near * (behind ? 2 : 1), { heavy, kind: it.kind, feel: f, w, tag: behind ? 'ARKADAN ' : tag, at: dive ? null : lineAt.get(b) })
       if (a.gear[1] === 12) b.slow = Math.max(b.slow, 1.1)
     }
     if (hits.length) {
@@ -391,22 +393,37 @@ export class Match {
       if (!done.includes(b) && b.grounded && Math.abs(b.y - a.y) < 30 && Math.abs(b.x - x) < 170)
         this.hit(a, b, a.st.damage * 0.75, { heavy: true, kind: 'ezici', feel: items[2].feel, w: 2, tag: 'SARSINTI ' })
   }
+  // Kalkan kendiliğinden korur: yakın silah eldeyken, vurmuyorken, enerjin varken.
+  shieldUp(b) {
+    return !b.dead && !b.bow && !(b.swing > 0) && !(b.dash > 0) && !(b.stun > 0) && !(b.throwing > 0) && !(b.shieldDown > 0) && b.energy > 5
+  }
+  // Rakip, hedefini ancak aynı ekrandayken görür. Oyuncu için gerçek kamera alanı sayılır.
+  onScreen(a, b) {
+    const v = b.human && this.view
+    if (v) return a.x > v.x0 + 24 && a.x < v.x1 - 24 && a.y - 60 > v.y0 && a.y - 90 < v.y1
+    return Math.abs(a.x - b.x) < 480 && Math.abs(a.y - b.y) < 270
+  }
   near(a) {
     const p = this.player
     return !p || Math.hypot(p.x - a.x, p.y - a.y) < 620
   }
   // Bütün hasar buradan geçer. from: okun kendisi ya da vuran kişi.
-  hit(a, b, power, { heavy = false, kind, feel, w = -1, tag = '', shot = null, head = false }) {
+  hit(a, b, power, { heavy = false, kind, feel, w = -1, tag = '', shot = null, head = false, at = null }) {
     if (b.dead || b.inv > 0 || b.dash > 0 || this.phase === 'end') return false
     const mine = a.human,
       me = b.human,
       it = items[b.gear[1]]
     const toward = shot ? Math.sign(shot.vx) || 1 : Math.sign(b.x - a.x) || a.dir
-    const sx = b.x - 40 * toward
+    let sx = b.x - 40 * toward
     // Kalkan önden gelen her şeyi tutar; tepeden inen ok üstünden geçer.
     const above = shot && Math.abs(shot.vy) > Math.abs(shot.vx) * 0.85 && shot.vy > 0
-    if (b.block && b.dir === -toward && !above) {
-      if (b.parry > 0) {
+    // Otomatik kalkan yalnız çizildiği yeri korur: göğüs hizası. Kafa ve bacak açıktır.
+    const y0 = shot ? shot.y : at,
+      h = y0 == null ? -1 : (b.y - y0) / (b.size / 0.79)
+    const back = twoHanded.has(b.gear[0])
+    const cover = !b.block && this.shieldUp(b) && !above && (shot ? h > 52 && h < 121 : h > 28 && h < 130 && !back) && b.dir === (back ? toward : -toward)
+    if ((b.block && b.dir === -toward && !above) || cover) {
+      if (b.block && b.parry > 0) {
         b.energy = Math.min(b.st.stamina, b.energy + 30)
         b.riposte = 1.6
         if (!shot) {
@@ -422,7 +439,9 @@ export class Match {
         this.sfx('parry', b)
         return false
       }
-      b.energy -= (heavy ? 44 : shot ? 13 : 17) * feel.breaks
+      b.energy -= (heavy ? 44 : shot ? 13 : 17) * feel.breaks * (cover ? 1.15 : 0.75)
+      b.guarded = 0.7
+      b.guardPop = 0.2
       const wood = !!looksWood(b)
       if (b.energy > 0) {
         b.vx = (toward * (heavy ? 260 : 110)) / b.st.weight
@@ -434,7 +453,8 @@ export class Match {
         return false
       }
       b.energy = 0
-      b.stun = 0.8
+      b.shieldDown = 2.4
+      b.stun = cover ? 0.4 : 0.7
       b.block = false
       this.sfx('break', b, { wood })
       this.label(b, 'KALKAN DÜŞTÜ', '#ffb0a0', true)
@@ -634,7 +654,7 @@ export class Match {
           if (a.contact <= 0) this.resolve(a)
         }
       }
-      a.energy = clamp(a.energy + dt * (a.wind > 0 ? 60 : a.block ? 3 : a.swing > 0 || a.draw > 0 ? 12 : 30), 0, a.st.stamina)
+      a.energy = clamp(a.energy + dt * (a.wind > 0 ? 60 : a.block ? 3 : a.guarded > 0 || a.swing > 0 || a.draw > 0 ? 12 : 30), 0, a.st.stamina)
       const cmd = this.phase === 'end' ? {} : a.human && input ? input(a) : think(this, a, dt)
       this.control(a, cmd, dt)
       if (inPit(this.arena, a.x, a.y) || a.y > 1300) {
@@ -670,7 +690,7 @@ export class Match {
       run = clamp(Math.abs(a.vx) / a.st.speed, 0, 1.15)
     a.gait += ((a.grounded ? run : 0.25) - a.gait) * k
     a.air += ((a.grounded ? 0 : 1) - a.air) * k
-    a.brace += ((a.block ? 1 : 0) - a.brace) * (1 - Math.exp(-dt * 26))
+    a.brace += ((a.block ? 1 : a.guardPop > 0 ? 0.6 : 0) - a.brace) * (1 - Math.exp(-dt * 26))
     a.lean += (clamp((a.vx * a.dir) / a.st.speed, -1, 1.2) - a.lean) * k
     a.step += (a.vx * a.dir * dt) / 40
   }
@@ -808,6 +828,6 @@ export class Match {
     for (const a of this.fighters) if (a.arrows) a.arrows = a.dead && a.dead < 0.4 ? null : a.arrows.filter((p) => (p.l -= dt) > 0)
   }
 }
-const timers = ['cd', 'gearCd', 'swapCd', 'throwing', 'slow', 'drop', 'parry', 'inv', 'dash', 'dashCd', 'hurt', 'landing', 'stun', 'edge', 'riposte', 'buffer', 'shoved', 'grace', 'jumpBuf', 'chainTime', 'multiTime', 'staggerTime', 'rage', 'wind', 'marker', 'loosed', 'wound']
+const timers = ['cd', 'gearCd', 'swapCd', 'throwing', 'slow', 'drop', 'parry', 'inv', 'dash', 'dashCd', 'hurt', 'landing', 'stun', 'edge', 'riposte', 'buffer', 'shoved', 'grace', 'jumpBuf', 'chainTime', 'multiTime', 'staggerTime', 'rage', 'wind', 'marker', 'loosed', 'wound', 'shieldDown', 'guarded', 'guardPop']
 const looksWood = (a) => items[a.gear[1]].cls === 'hafif' || a.gear[1] === 12
 export { boost }

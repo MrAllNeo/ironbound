@@ -38,7 +38,8 @@ export function roster(hero, game, tweak = 0, R = Math.random) {
   const total = game.format.reduce((a, b) => a + b),
     out = [hero],
     pool = names.filter(([, f]) => f !== hero.face).sort(() => R() - 0.5)
-  const skill = clamp(game.skill + tweak, 0.05, 1)
+  // Çok takımlı maçta herkes herkese vurur; rakipler orada bir tık daha acemi.
+  const skill = clamp(game.skill + tweak - [0, 0, 0, 0.04, 0.13][game.format.length], 0.05, 1)
   for (let i = 1; i < total; i++) {
     const mate = i < game.format[0],
       boss = game.champion && i === game.format[0]

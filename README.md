@@ -28,3 +28,12 @@ npm install
 npm test
 npm run build
 ```
+
+## Android uygulaması
+
+```sh
+npm run build
+sh android/apk.sh
+```
+
+`kul-arenasi.apk` çıkar. İmza anahtarı `android/anahtar.jks` dosyasıdır; kaybolursa yeni sürüm eskisinin üstüne kurulamaz. Herkese açık depoya koyma, `.gitignore` zaten dışarıda tutuyor.

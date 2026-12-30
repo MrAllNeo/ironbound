@@ -1,6 +1,6 @@
 import { stride, poseAt } from './motion.js'
 import coords from './atlas.json'
-import { items, clamp, looks, helmets, bows } from './items.js'
+import { items, clamp, looks, helmets, bows, twoHanded } from './items.js'
 const type = (id) => id
 export const images = ASSETS.images.map((src) => {
   const im = new Image()
@@ -76,7 +76,6 @@ function link(c, id, a, b, w, extraTop, extraBottom, tint) {
 const blade = { 0: 122, 1: 105, 2: 112, 3: 184, 4: 118, 5: 74, 6: 152, 7: 158 }
 const grip = { 0: 0.5, 1: 0.17, 2: 0.5, 3: 0.5, 4: 0.42, 5: 0.5, 6: 0.5, 7: 0.25 }
 const handle = { 0: 0.816, 1: 0.72, 2: 0.74, 3: 0.685, 4: 0.84, 5: 0.792, 6: 0.85, 7: 0.68 }
-const twoHanded = new Set([2, 6, 7])
 const gleam = { 7: '199,150,255', 2: '255,224,170', 6: '255,240,205' }
 export function itemArt(c, id, x = 60, y = 60, z = 1.25) {
   if (!rig.naturalWidth) {

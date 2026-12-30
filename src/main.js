@@ -1,13 +1,14 @@
 import { icon, crest } from './icons.js'
 import * as sound from './sound.js'
 import { images, rig, itemArt, warrior, portrait } from './art.js'
-import { items, catalog, starters, bySlot, slots, kinds, classes, fighterStats, upCost, MAXUP, clamp, boost } from './items.js'
+import { items, twoHanded, catalog, starters, bySlot, slots, kinds, classes, fighterStats, upCost, MAXUP, clamp, boost } from './items.js'
 import { arenas } from './arenas.js'
 import { Match, COLORS, TEAMS, RUNES } from './game.js'
 import { cup, openTier, roster, prize } from './cup.js'
 import { solve, target as autoTarget } from './assist.js'
 import { size, width, paint, prepare, toWorld, announce, clearBanners } from './render.js'
 import { plan } from './scene.js'
+const APP = navigator.userAgent.includes('KulArenasiApp')
 const $ = (id) => document.getElementById(id)
 const ui = $('ui'),
   root = $('root'),
@@ -118,7 +119,7 @@ function title() {
   ${btn('cup', S.won >= 20 ? 'Turnuva' : S.won ? 'Turnuva · Maç ' + (S.won + 1) : 'Turnuvaya Başla', 'crossed', 'main')}
   <p class="next">${S.won >= 20 ? 'Şampiyonsun. Maçları tekrar oynayabilirsin.' : `Sıradaki: ${next.name}, ${next.format.join('v')}`}</p>
   ${btn('free', 'Serbest Maç', 'flame')}${btn('gear', 'Cephanelik', 'helm')}${btn('help', 'Nasıl Oynanır', 'book')}</section>
-  <div class="corner"><div class="purse">${icon('coin')}<b>${S.coins}</b></div>${sq('settings', 'settings', 'Ayarlar')}${sq('full', 'full', 'Tam ekran')}</div>
+  <div class="corner"><div class="purse">${icon('coin')}<b>${S.coins}</b></div>${sq('settings', 'settings', 'Ayarlar')}${APP ? '' : sq('full', 'full', 'Tam ekran')}</div>
   <div class="faces">${[0, 1, 2, 3, 4, 5].map((f) => `<button data-go="face${f}" class="${f === S.face ? 'on' : ''}" aria-label="Yüz ${f + 1}"><canvas data-face="${f}" width="92" height="92"></canvas></button>`).join('')}</div>`)
 }
 const dots = (format) => `<span class="teams">${format.map((n, i) => `<i style="--c:${COLORS[i]}">${'<b></b>'.repeat(n)}</i>`).join('<em>v</em>')}</span>`
@@ -183,17 +184,18 @@ function gearView() {
   }).join('')}</div>
   <section class="hero"><canvas data-hero width="460" height="560"></canvas></section>
   <aside class="detail"><h3>${it.name}${lv ? ` <span class="plus">+${lv}</span>` : ''}</h3>${chip ? `<span class="chip">${chip}</span>` : ''}<p>${it.perk}</p>${bars(chosen)}
-  <p class="tip">${it.slot === 0 ? { kesici: 'Hafif zırha karşı güçlü.', ezici: 'Ağır zırha karşı güçlü, korumayı deler.', delici: 'Korumanın bir kısmını deler.' }[it.kind] : it.slot === 1 ? { hafif: 'Kesici silahlar bu zırhı daha çok yaralar.', orta: 'Hiçbir silah türüne karşı zayıf değil.', agir: 'Ezici silahlar bu zırhı deler.' }[it.cls] : 'Çizgi, şu an kuşandığını gösterir.'}</p>
+  <p class="tip">${it.slot === 0 ? (twoHanded.has(chosen) ? 'İki elli: kalkan sırtında, önün açık. ' : '') + { kesici: 'Hafif zırha karşı güçlü.', ezici: 'Ağır zırha karşı güçlü, korumayı deler.', delici: 'Korumanın bir kısmını deler.' }[it.kind] : it.slot === 1 ? { hafif: 'Kesici silahlar bu zırhı daha çok yaralar.', orta: 'Hiçbir silah türüne karşı zayıf değil.', agir: 'Ezici silahlar bu zırhı deler.' }[it.cls] : 'Çizgi, şu an kuşandığını gösterir.'}</p>
   <div class="row">${own ? (it.slot === 1 && !on && !spare ? btn('spare', 'Yedek yap', 'swap') : lv < MAXUP ? btn('upgrade', `Güçlendir · ${upCost(chosen, lv)}`, 'hammer') : '') + btn('equip', on ? 'Kuşanıldı' : 'Kuşan', 'shield', 'main', on) : btn('buy', shut ? `${(it.tier - 1) * 4} galibiyet gerek` : `Satın al · ${it.price}`, shut ? 'lock' : 'coin', 'main', shut || S.coins < it.price)}</div></aside>`)
 }
 function helpView() {
   const k = mobile
-    ? [['Sol çubuk', 'Koş. Aşağı çekersen alt kata inersin'], ['Kırmızı düğme', 'Vur. Basılı tutarsan ağır vuruş'], ['Yayda kırmızı düğme', 'Bas ve sürükle: ger, nişan al. Bırakınca ok gider'], ['Kalkan', 'Tam zamanında basarsan rakip sersemler'], ['Çift ok', 'Kaçış. Bu sırada vurulmazsın'], ['Takas, Fırlat, Zırh', 'Silah ve yay arası geç, bıçak at, zırh değiştir']]
-    : [['A D', 'Koş'], ['W veya Boşluk', 'Zıpla. Hafif zırhla havada bir kez daha'], ['S', 'Alt kata in'], ['Sol tık', 'Vur. Basılı tutarsan ağır vuruş'], ['Sol tık (yay)', 'Basılı tut ger, bırak at. Fareyle nişan al'], ['Sağ tık', 'Blok. Tam zamanında basarsan rakip sersemler'], ['Shift', 'Kaçış. Bu sırada vurulmazsın'], ['Q', 'Yakın silah ve yay arası geç'], ['E', 'Bıçak at'], ['B', 'Yedek zırhı giy']]
+    ? [['Sol çubuk', 'Koş. Aşağı çekersen alt kata inersin'], ['Kırmızı düğme', 'Vur. Basılı tutarsan ağır vuruş'], ['Yayda kırmızı düğme', 'Bas ve sürükle: ger, nişan al. Bırakınca ok gider'], ['Kalkan', 'Baktığın yönde kendi korur. Basarsan kaldırır, tam zamanında basarsan rakip sersemler'], ['Çift ok', 'Kaçış. Bu sırada vurulmazsın'], ['Takas, Fırlat, Zırh', 'Silah ve yay arası geç, bıçak at, zırh değiştir']]
+    : [['A D', 'Koş'], ['W veya Boşluk', 'Zıpla. Hafif zırhla havada bir kez daha'], ['S', 'Alt kata in'], ['Sol tık', 'Vur. Basılı tutarsan ağır vuruş'], ['Sol tık (yay)', 'Basılı tut ger, bırak at. Fareyle nişan al'], ['Kalkan', 'Baktığın yönde kendi korur. Sağ tıkla kaldır, tam zamanında rakip sersemler'], ['Shift', 'Kaçış. Bu sırada vurulmazsın'], ['Q', 'Yakın silah ve yay arası geç'], ['E', 'Bıçak at'], ['B', 'Yedek zırhı giy']]
   show('help', top('Nasıl Oynanır') + `<div class="help"><dl>${k.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><section><h3>Kazanmak için</h3><ul>
   <li><b>Yükseği al.</b> Yukarıdan atılan ok %30’a kadar sert iner. Düşerken vurursan dalış vuruşu olur.</li>
-  <li><b>Kafaya nişan al.</b> İyi gerilmiş ok çoğu rakibi tek atar. Kalkan bunu keser.</li>
+  <li><b>Kafaya nişan al.</b> İyi gerilmiş ok çoğu rakibi tek atar. Otomatik kalkan kafayı örtmez, elle kaldırılan örter.</li>
   <li><b>Ortadaki rünü kap.</b> Arenanın tepesinde Öfke, Can ya da Rüzgâr çıkar.</li>
+  <li><b>Kalkanı oku.</b> Yakın silah eldeyken göğsünü otomatik korur; kafa, bacak ve arka açıktır. Vururken ve yay elindeyken korumaz.</li>
   <li><b>Uçurumu kullan.</b> Savurduğun rakip düşerse öldürme senin olur.</li>
   <li><b>Silahı zırha göre seç.</b> Ezici silah ağır zırhı, kesici silah hafif zırhı daha çok yaralar.</li></ul></section></div>`)
 }
@@ -298,8 +300,8 @@ function drain() {
 }
 const label = (m, q) => (q.id === m.player.team ? 'Sen' : q.size > 1 ? q.name + ' takım' : m.fighters.find((a) => a.team === q.id).name)
 const lessons = mobile
-  ? ['Sol çubukla koş, yukarı okla zıpla', 'Kırmızı düğme vurur. Basılı tut: ağır vuruş', 'Takas düğmesiyle yaya geç. Bas, sürükle, bırak', 'Kalkan ve kaçış hayat kurtarır', 'Tepedeki rün maçı çevirir']
-  : ['A D koş, W zıpla, S alt kata in', 'Sol tık vur. Basılı tut: ağır vuruş', 'Q ile yaya geç. Sol tıkı basılı tut, fareyle nişan al, bırak', 'Sağ tık blok, Shift kaçış', 'Tepedeki rün maçı çevirir']
+  ? ['Sol çubukla koş, yukarı okla zıpla', 'Kırmızı düğme vurur. Basılı tut: ağır vuruş', 'Takas düğmesiyle yaya geç. Bas, sürükle, bırak', 'Kalkan baktığın yönde kendi korur. Arkanı dönme', 'Tepedeki rün maçı çevirir']
+  : ['A D koş, W zıpla, S alt kata in', 'Sol tık vur. Basılı tut: ağır vuruş', 'Q ile yaya geç. Sol tıkı basılı tut, fareyle nişan al, bırak', 'Kalkan baktığın yönde kendi korur. Shift kaçış', 'Tepedeki rün maçı çevirir']
 // ---------- Girdi
 const bind = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'jump', ArrowUp: 'jump', Space: 'jump', KeyS: 'down', ArrowDown: 'down', ShiftLeft: 'dash', ShiftRight: 'dash', KeyL: 'dash', KeyQ: 'swap', KeyE: 'toss', KeyB: 'armor', KeyJ: 'attack', KeyK: 'block' }
 const held = new Map(),
@@ -333,8 +335,10 @@ function command(a) {
   } else {
     // Farede değilsen en yakın görünen rakibe döner; yayda düşüş hesabını da yapar.
     const f = autoTarget(match, a)
-    if (f) {
-      const r = a.bow ? solve(a, f) : null
+    // Uzaktaki rakip için sırtını dönüp koşabilmelisin.
+    if (f && (!c.move || a.draw > 0 || Math.hypot(f.x - a.x, f.y - a.y) < 560)) {
+      const guarded = match.shieldUp(f) && !twoHanded.has(f.gear[0]) && f.dir === -Math.sign(f.x - a.x)
+      const r = a.bow ? solve(a, f, guarded) : null
       c.aimX = r == null ? f.x : a.x + Math.cos(r) * 300 * (Math.sign(f.x - a.x) || 1)
       c.aimY = r == null ? f.y - 70 : a.y - 122 + Math.sin(r) * 300
     }
@@ -569,3 +573,17 @@ resize()
 title()
 requestAnimationFrame(frame)
 globalThis.__game = { S, get match() { return match }, go, paint, prepare, get scene() { return scene }, hold(v) { scene = v } }
+
+// Android geri tuşu: ana ekranda 'cik' döner, uygulama kapanır.
+globalThis.__geri = () => {
+  if (scene === 'title') return 'cik'
+  if (scene === 'combat') pauseView()
+  else if (scene === 'pause') go('resume')
+  else if (scene === 'settings') go('closeset')
+  else if (scene === 'result') go('leave')
+  else go('back')
+  return 'kal'
+}
+globalThis.__sus = () => {
+  if (scene === 'combat') pauseView()
+}

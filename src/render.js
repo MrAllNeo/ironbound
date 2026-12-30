@@ -410,7 +410,8 @@ function hud(m, t, ui) {
   if (hp > 0) round(bx + 72, by + 12, Math.max(6, 246 * hp), 20, 5, hp < 0.3 ? '#ff4b3a' : '#e0463c')
   text(`${Math.max(0, Math.ceil(p.hp))} / ${p.max}`, bx + 195, by + 22.5, 14, '#fff', 'center', 800)
   round(bx + 72, by + 40, 246, 9, 4, '#141b22')
-  round(bx + 72, by + 40, Math.max(3, (246 * p.energy) / p.st.stamina), 9, 4, p.energy < 24 ? '#d08a3a' : '#4fc3b0')
+  round(bx + 72, by + 40, Math.max(3, (246 * p.energy) / p.st.stamina), 9, 4, p.shieldDown > 0 ? '#d8483a' : p.energy < 24 ? '#d08a3a' : '#4fc3b0')
+  if (p.shieldDown > 0) text('Kalkan düştü', bx + 195, by + 44.5, 13, '#fff', 'center', 800)
   // Kuşanılanlar
   const slots = [
     [p.gear[0], !p.bow, ''],
@@ -621,6 +622,7 @@ export function paint(m, t, dt, ui) {
   track(m, Math.min(dt, 0.05), ui.aim)
   const W = width(),
     j = ui.shake ? m.shake : 0
+  m.view = { x0: cam.x - W / 2 / cam.z, x1: cam.x + W / 2 / cam.z, y0: cam.y - 360 / cam.z, y1: cam.y + 360 / cam.z }
   const v = { x: cam.x + (j * Math.cos(430 * t)) / cam.z, y: cam.y + (j * Math.sin(318 * t)) / cam.z, z: cam.z }
   c.setTransform(quality, 0, 0, quality, 0, 0)
   scene.back(c, v, W, t)

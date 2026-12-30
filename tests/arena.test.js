@@ -49,10 +49,12 @@ test('Her arena ve format biter; hedefe ulaşan takım kazanır', () => {
 })
 test('Vuruş, ağır vuruş, blok ve tam zamanında blok', () => {
   let { m, a, b } = duel()
+  b.shieldDown = 9
   steps(m, 0.6, (q, t) => q === a && { aimX: b.x, aimY: 1000, attackHit: t === 0, attack: t < 0.03 })
   const light = b.max - b.hp
   assert(light > 0)
   ;({ m, a, b } = duel())
+  b.shieldDown = 9
   steps(m, 0.9, (q, t) => q === a && { aimX: b.x, aimY: 1000, attackHit: t === 0, attack: t < 0.6 })
   assert(b.max - b.hp > light * 1.4)
   ;({ m, a, b } = duel())
@@ -68,6 +70,7 @@ test('Yay: tam gerilen ok sert, kafa vuruşu yıkıcı', () => {
     const { m, a, b } = duel()
     a.bow = true
     b.x = 1000 - 60
+    b.shieldDown = 9
     let max = 0
     steps(m, hold + 0.8, (q, t) => {
       max = Math.max(max, b.max - b.hp)
@@ -91,7 +94,7 @@ test('Boşluğa savrulanın öldürmesi savurana yazılır', () => {
   assert.equal(m.teams[0].score, 1)
 })
 test('Zırh ve silah türleri istatistiği gerçekten değiştirir', () => {
-  assert(fighterStats([0, 11, 13, 17, 40]).hp > fighterStats([0, 20, 13, 17, 40]).hp + 25)
+  assert(fighterStats([0, 11, 13, 17, 40]).hp > fighterStats([0, 20, 13, 17, 40]).hp + 12)
   assert(items[20].speed / items[11].speed > 1.5)
   assert(fighterStats(base, { 0: 3 }).damage > fighterStats(base).damage * 1.2)
   assert.equal(catalog.length, 28)
@@ -110,4 +113,51 @@ test('Turnuva: 20 maç, geçerli kadrolar, artan zorluk', () => {
     assert(prize(g, true) > prize(g, false))
   })
   assert.equal(openTier(20), 4)
+})
+
+test('Kalkan yalnız bakılan yönde ve kendi boyu kadar otomatik korur', () => {
+  // Rakip hiçbir tuşa basmıyor.
+  const arrow = (up, more = {}) => {
+    const { m, a, b } = duel()
+    Object.assign(b, more)
+    m.shots.push({ a, team: 0, x: b.x - 60, y: b.y - up, px: b.x - 60, py: b.y - up, y0: b.y, kind: 'ok', vx: 1400, vy: 0, g: 0, power: 1, damage: 20, pierce: 0, life: 1, trail: [], hit: [] })
+    steps(m, 0.12, () => {})
+    return b.max - b.hp
+  }
+  assert.equal(arrow(85), 0) // göğüs: kalkan
+  assert(arrow(140) > 0) // kafa açık
+  assert(arrow(30) > 0) // bacak açık
+  assert(arrow(85, { dir: 1 }) > 0) // arkası dönük
+  assert(arrow(85, { bow: true }) > 0) // yay elinde
+  assert(arrow(85, { energy: 0 }) > 0) // enerji bitti
+  assert(arrow(85, { gear: [2, 9, 13, 17, 40] }) > 0) // iki elli: önü açık
+  assert.equal(arrow(85, { gear: [2, 9, 13, 17, 40], dir: 1 }), 0) // iki elli: sırtı kapalı
+  const { m, a, b } = duel()
+  steps(m, 0.5, (q, t) => q === a && { aimX: b.x, aimY: 1000, attackHit: t === 0 })
+  assert.equal(b.hp, b.max)
+  assert(b.energy < b.st.stamina)
+})
+test('Rakip, oyuncunun ekranında görünmeden ok ya da bıçak atmaz', () => {
+  let total = 0
+  for (let seed = 1; seed < 7; seed++) {
+    const archer = { name: 'okçu', face: 1, gear: [0, 9, 13, 18, 40], skill: 1, taste: 1 }
+    const m = new Match({ arena: seed % 5, format: [1, 1], target: 99, roster: [{ name: 'ben', face: 0, gear: base, human: true }, archer], rnd: rng(seed * 13) })
+    const [me, foe] = m.fighters
+    let shots = 0,
+      last = 0
+    for (let i = 0; i < 90 * 60; i++) {
+      me.hp = me.max
+      m.view = { x0: me.x - 484, x1: me.x + 484, y0: me.y - 105 - 272, y1: me.y - 105 + 272 }
+      const n = m.shots.length ? Math.max(...m.shots.map((p) => p.life)) : 0
+      m.tick(1 / 90, () => ({}))
+      for (const p of m.shots)
+        if (p.a === foe && !p.seen) {
+          p.seen = true
+          shots++
+          assert(foe.x > m.view.x0 && foe.x < m.view.x1 && foe.y > m.view.y0 && foe.y - 150 < m.view.y1, 'ekran dışından atış')
+        }
+    }
+    total += shots
+  }
+  assert(total > 15, 'okçu yaklaşıp atmalı: ' + total)
 })
