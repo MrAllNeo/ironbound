@@ -1,0 +1,35 @@
+const paths = {
+  bow: 'M4 3Q21 3 21 20L4 3ZM4 20 19 5m-6 0h6v6',
+  note: 'M9 18V5l12-3v13M9 9l12-3M9 18a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M21 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0',
+  sword: 'M3 21l5-5m-4-4 8 8M7 14 18 3l4-1-1 5-11 10M3 18l3 3',
+  crossed: 'M3 21l5-5m-4-4 8 8M7 14 18 3l4-1-1 5-11 10M3 18l3 3 M10 8 5 3 2 2 3 6l5 5m7 2 6 7m-2-8-6 7',
+  shield: 'M12 2 3 5v6q1 8 9 11 8-3 9-11V5z M12 6v12',
+  helm: 'M4 20V10a8 8 0 0 1 16 0v10l-6 2v-7l4-3v-2l-6 2-6-2v2l4 3v7zM12 2v6',
+  gem: 'M12 2 21 8 17 19 11 22 3 16 4 7zM12 2 9 9 11 22M9 9 21 8 11 22',
+  coin: 'M12 2a10 10 0 1 0 .01 0M12 6l4 6-4 6-4-6z',
+  tower: 'M4 3h4v3h3V3h3v3h3V3h3v7l-2 2 2 10H4l2-10-2-2zM10 22v-5a2 2 0 1 1 4 0v5M6 11h12',
+  bag: 'M4 21V9h16v12zM8 9V7a4 4 0 0 1 8 0v2M4 14h16M10 14v2h4v-2',
+  team: 'M9 4a4 4 0 1 0 .1 0M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4q6 3 0 8M18 15q4 1 4 6',
+  settings:
+    'M12 8a4 4 0 1 0 .1 0M10 2h4l.8 3 2 .9 3-1 2 3.5-2.3 2V14l2 1.4-2 3.7-3-1-2 .9-.5 3H10l-.8-3-2-.9-3 1-2-3.5 2.3-2v-3L2 8.4l2-3.5 3 1 2-.9z',
+  sound: 'M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q6 7 0 14',
+  muted: 'M3 9h4l5-5v16l-5-5H3zM16 9l6 6m-6 0 6-6',
+  full: 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',
+  check: 'M4 12l5 6 12-13',
+  back: 'M21 12H3m8-8-8 8 8 8',
+  next: 'M3 12h18m-8-8 8 8-8 8',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+  book: 'M12 6Q7 2 2 4v15q5-2 10 2 5-4 10-2V4q-5-2-10 2v15',
+  hammer: 'M3 20 13 10M7 6l5-5 11 11-5 5zM3 20l2 2L15 12',
+  jump: 'M12 21V3M3 12l9-9 9 9',
+  dash: 'M4 4l8 8-8 8M12 4l8 8-8 8',
+  swap: 'M3 8h18l-5-5M21 16H3l5 5',
+  pause: 'M6 4h3v16H6zM15 4h3v16h-3z',
+  potion: 'M9 3h6m-5 1v5a7 7 0 1 0 4 0V4M5 14h14M12 12v6',
+  flame: 'M12 22C2 21 1 13 6 8q0 4 3 4C7 7 14 5 11 1q8 3 6 12l3-4q6 10-8 13z',
+  flag: 'M4 22V3q4-2 8 0t9 0v11q-5 2-9 0t-8 0',
+  play: 'M7 4 20 12 7 20z',
+}
+export const icon = (k) =>
+  k ? '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + paths[k] + '"/></svg>' : ''
+export const crest = `<svg class="crest" viewBox="0 0 200 86"><defs><linearGradient id="metal" x2="0" y2="1"><stop stop-color="#ffedbc"/><stop offset="1" stop-color="#b47434"/></linearGradient></defs><g fill="url(#metal)"><path id="wing" d="M2 16L66 25 82 34 79 39 62 33 20 28ZM20 33 63 38 79 44 81 50 59 44 37 43ZM41 48 66 51 83 56 90 65 57 57Z"/><use href="#wing" transform="translate(200 0) scale(-1 1)"/><path d="M100 0l6 7-4 6v12l20-3-5 7-12 3v32l-5 16-5-16V32l-12-3-5-7 20 3V13l-4-6z"/><path d="M87 18l-7-1 20-10 20 10-7 1-13-7zM84 36l5 3 2 20-8-10zM116 36l-5 3-2 20 8-10z"/></g></svg>`

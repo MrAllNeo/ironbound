@@ -1,0 +1,114 @@
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+:root{--gold:#f0bf68;--cream:#fbf0da;--dim:#c9bda6;--ink:#0b0c16;--line:#ffffff1f;--panel:#10111de0}
+html,body{margin:0;height:100%;background:#06070d;overflow:hidden;color:var(--cream);font:600 20px UI,sans-serif;touch-action:none}
+#root{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:center;overflow:hidden;background:#0a0b14}
+#scene,#ui{position:absolute;inset:0;width:100%;height:100%}
+#art{position:absolute;inset:0;background-size:cover;background-position:center 60%}
+#art:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#090a14f2 0,#090a14a8 38%,#090a1433 62%,#090a14b8)}
+[data-scene=cup] #art:after,[data-scene=free] #art:after,[data-scene=gear] #art:after,[data-scene=help] #art:after{background:#090a14d6}
+[data-scene=gear] #art:after{background:linear-gradient(90deg,#090a14ec 0,#090a14d8 40%,#090a1455 58%,#090a14e6 76%)}
+#scene{visibility:hidden}
+[data-scene=combat] #scene,[data-scene=pause] #scene,[data-scene=result] #scene{visibility:visible}
+[data-scene=combat] #ui{cursor:none}
+h1,h2,h3,p,ul,dl,dd,dt{margin:0;padding:0}
+h1,h2,h3{font-family:King,Georgia,serif;font-weight:700}
+h2{font-size:38px;line-height:1.1}h3{font-size:25px}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:disabled{cursor:default;opacity:.42}
+button>*{pointer-events:none}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.home button,.modal>button,.row button,.foot button{display:flex;align-items:center;justify-content:center;gap:12px;min-height:56px;padding:0 24px;border-radius:12px;background:#1b1d2ee6;border:1px solid var(--line);font-weight:700}
+.home button:hover,.row button:hover:enabled,.foot button:hover,.modal>button:hover{background:#2a2d45}
+button.main{background:linear-gradient(#d5442f,#a92c22)!important;border-color:#ff8f6d66!important;color:#fff}
+button.main:hover:enabled{filter:brightness(1.12)}
+.square{width:52px;height:52px;border-radius:12px;background:#1b1d2ee0;border:1px solid var(--line);display:grid;place-items:center}
+.purse{display:flex;align-items:center;gap:8px;color:var(--gold);font-size:22px;height:52px;padding:0 16px;border-radius:12px;background:#1b1d2ee0;border:1px solid var(--line)}
+.corner{position:absolute;right:20px;top:14px;display:flex;gap:10px;z-index:5}
+[data-scene=combat] .corner .square{cursor:pointer;width:46px;height:46px;opacity:.85}
+/* giriş */
+.home{position:absolute;left:64px;top:44px;width:400px;display:flex;flex-direction:column;gap:12px}
+.home .crest{width:150px;height:64px;margin-left:-6px}
+.home h1{font-size:58px;line-height:1;letter-spacing:-1px;color:#ffe7bb;white-space:nowrap}
+.home .lead{font-size:22px;color:var(--dim);margin:0 0 16px}
+.home .main{min-height:74px;font-size:25px}
+.home .next{font-size:17px;color:var(--dim);margin:-2px 0 8px 4px}
+[data-scene=title] .hero{position:absolute;left:50%;top:58px;margin-left:-70px}
+[data-scene=title] .hero canvas{height:610px;filter:drop-shadow(0 22px 18px #0009)}
+.faces{position:absolute;right:24px;bottom:24px;display:grid;gap:10px}
+.faces canvas{width:74px;height:74px;display:block}
+.faces button{border-radius:50%;border:3px solid #ffffff2b;overflow:hidden}
+.faces .on{border-color:var(--gold);box-shadow:0 0 0 4px #f0bf6833}
+/* üst çubuk */
+.top{position:absolute;left:28px;right:28px;top:20px;display:flex;align-items:center;gap:16px}
+.top>div:nth-child(2){flex:1}.top p{font-size:17px;color:var(--dim)}
+.acts,.tabs{position:absolute;left:28px;top:96px;display:flex;gap:8px}
+.acts button,.tabs button,.chips button{min-height:46px;padding:0 18px;border-radius:10px;background:#1b1d2ecc;border:1px solid var(--line);display:flex;align-items:center;gap:8px;font-size:18px}
+.acts .on,.tabs .on,.chips .on{background:#f0bf68;color:#20160a;border-color:#ffe2a8}
+.acts svg{width:18px;height:18px}
+/* turnuva */
+.ladder{position:absolute;left:28px;top:164px;width:calc(100% - 660px);display:grid;gap:12px}
+.rung{display:flex;align-items:center;gap:18px;height:118px;padding:0 22px;border-radius:14px;background:var(--panel);border:1px solid var(--line);text-align:left}
+.rung.on{border-color:var(--gold);background:#241d1ae8}
+.rung .no{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:#ffffff14;font-size:21px}
+.rung.boss .no{background:#b5362a}
+.rung .what{flex:1;display:grid;gap:8px}.rung .what b{font-size:23px}
+.rung .goal{font-size:32px;font-weight:800;text-align:center;color:var(--gold);line-height:1}.rung small{display:block;font-size:14px;color:var(--dim);font-weight:600;margin-top:4px}
+.teams{display:inline-flex;align-items:center;gap:7px}.teams i{display:inline-flex;gap:3px}.teams i b{width:13px;height:17px;border-radius:7px 7px 3px 3px;background:var(--c)}.teams em{font-style:normal;font-size:15px;color:var(--dim)}
+.brief{position:absolute;right:28px;top:96px;width:576px;bottom:24px;padding:18px;border-radius:16px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.brief canvas{width:540px;height:228px;border-radius:10px}
+.brief p{font-size:18px;color:var(--dim);line-height:1.4}
+.brief ul{list-style:none;display:grid;gap:9px;font-size:18px}.brief li{display:flex;gap:12px;align-items:center}.brief li svg{color:var(--gold);width:22px;height:22px}
+.row{display:flex;gap:12px;margin-top:auto}.row button{flex:1;white-space:nowrap;padding:0 14px}
+/* serbest */
+.cards{position:absolute;left:28px;right:28px;top:102px;display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.cards button{border-radius:12px;overflow:hidden;background:var(--panel);border:2px solid var(--line)}
+.cards canvas{width:100%;display:block;aspect-ratio:400/170}.cards b{display:block;padding:10px 0;font-size:18px}.cards .on{border-color:var(--gold)}
+.build{position:absolute;left:28px;right:28px;top:290px;display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+.build section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;height:318px}
+.build h3{margin-bottom:12px}.chips+h3{margin-top:24px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.counts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}
+.counts div{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;background:#ffffff0c;border-top:4px solid var(--c);border-radius:10px;padding:8px}
+.counts span{grid-column:1/-1;font-size:16px;color:var(--dim);margin-bottom:4px}.counts b{font-size:28px}.counts button{height:44px;font-size:28px;border-radius:8px;background:#ffffff14}
+.foot{position:absolute;right:28px;bottom:22px;display:flex;gap:12px}.foot .main{min-width:260px}
+/* cephanelik */
+.shelf{position:absolute;left:28px;top:158px;width:528px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.shelf button{height:176px;border-radius:12px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px}
+.shelf canvas{width:92px;height:92px}.shelf b{font-size:16px;line-height:1.15}.shelf small{font-size:14px;color:var(--gold)}
+.shelf .own small{color:#8fd6b4}.shelf .on{border-color:var(--gold);background:#2a211ae8}.shelf .lock canvas{filter:brightness(.18)}.shelf .lock small{color:var(--dim)}
+[data-scene=gear] .hero{position:absolute;left:556px;top:120px}[data-scene=gear] .hero canvas{height:540px;filter:drop-shadow(0 18px 14px #0009)}
+.detail{position:absolute;right:28px;top:96px;bottom:24px;width:344px;padding:20px;border-radius:16px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;gap:11px}
+.detail p{font-size:18px;line-height:1.4}.detail .tip{font-size:16px;color:var(--dim)}
+.chip{align-self:flex-start;font-size:15px;padding:4px 12px;border-radius:20px;background:#f0bf6826;color:var(--gold)}.plus{color:#8fd6b4}
+.stat{display:grid;grid-template-columns:1fr auto 18px;column-gap:8px;align-items:center;font-size:16px}
+.stat .track{grid-row:2;grid-column:1/-1;height:8px;border-radius:4px;background:#ffffff17;position:relative;margin-top:4px}
+.stat .track i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--gold)}.stat .track u{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:#fff;border-radius:2px}
+.stat b{font-size:18px;grid-row:1;grid-column:2}.stat em{font-style:normal;font-size:13px;grid-row:1;grid-column:3}.up{color:#7fe0a5}.down{color:#ff8a78}
+.detail .row{flex-direction:column}.detail .row button{flex:none;font-size:18px;min-height:52px}
+/* yardım, pencere, sonuç */
+.help{position:absolute;left:28px;right:28px;top:100px;bottom:24px;display:grid;grid-template-columns:1.15fr 1fr;gap:18px}
+.help>*{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 24px}
+.help dl{display:grid;align-content:space-evenly}.help dl div{display:grid;grid-template-columns:190px 1fr;gap:14px;font-size:18px;align-items:center}.help dt{color:var(--gold);font-weight:800}
+.help ul{list-style:none;display:grid;gap:15px;margin-top:16px;font-size:18px;line-height:1.42;color:var(--dim)}.help li b{color:var(--cream)}
+.veil{position:absolute;inset:0;background:#07080fc7}
+.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:480px;padding:30px;border-radius:18px;background:#141624f5;border:1px solid var(--line);display:grid;gap:16px}
+.modal label,.modal .chips{display:flex;align-items:center;justify-content:space-between;gap:14px}.modal .chips span{margin-right:auto}
+input[type=range]{width:240px;height:40px;accent-color:var(--gold)}
+.result{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:940px;text-align:center;display:grid;gap:13px}
+.result h1{font-size:76px;line-height:1;color:#ffe08a}.result.lose h1{color:#ff9384}.result>p{color:var(--dim)}
+.final{display:flex;justify-content:center;gap:14px}.final span{min-width:120px;padding:8px 16px;border-radius:12px;background:#ffffff0d;border-bottom:4px solid var(--c);font-size:16px;color:var(--dim)}.final b{display:block;font-size:40px;line-height:1.1;color:var(--c)}
+table{border-collapse:collapse;width:100%;font-size:18px;background:#10111dcc;border-radius:12px;overflow:hidden}th{font-size:15px;color:var(--dim);font-weight:600}td,th{padding:8px 12px}td:first-child{text-align:left}td i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:10px}td em{font-style:normal;font-size:14px;color:var(--gold);margin-left:8px}.me{background:#4fb0ff24}
+.earn{display:flex;justify-content:center;align-items:center;gap:22px;color:var(--dim);font-size:18px}.earn b{font-size:27px;color:var(--gold)}.earn svg{color:var(--gold)}
+.unlock{display:flex;justify-content:center;gap:8px;color:#8fd6b4!important}
+#note{position:absolute;left:50%;bottom:96px;transform:translate(-50%,16px);padding:13px 24px;border-radius:26px;background:#f0bf68;color:#20160a;opacity:0;transition:.2s;pointer-events:none}
+#note.show{opacity:1;transform:translate(-50%,0)}
+/* dokunmatik */
+#stick{position:absolute;left:72px;top:502px;width:156px;height:156px;border-radius:50%;background:#0b0c1666;border:2px solid #ffffff3d;pointer-events:none}
+#stick i{position:absolute;left:41px;top:41px;width:70px;height:70px;border-radius:50%;background:#ffffff59;border:2px solid #ffffff8a}
+.keys button{position:absolute;width:82px;height:82px;border-radius:50%;background:#0d0f1b9e;border:2px solid #ffffff4a;display:grid;place-items:center}
+.keys svg{width:34px;height:34px}.keys .hit{background:#f0bf68cc;color:#20160a}
+.keys .k-attack{width:128px;height:128px;right:34px;bottom:34px;background:#b8362ac4;border-color:#ffb09a}.keys .k-attack svg{width:50px;height:50px}
+.k-jump{right:182px;bottom:30px}.k-dash{right:178px;bottom:126px}.k-block{right:90px;bottom:180px}
+.keys .k-swap{right:280px;bottom:34px;width:70px;height:70px}.keys .k-toss{right:272px;bottom:116px;width:70px;height:70px}.keys .k-armor{right:20px;bottom:256px;width:62px;height:62px}
+.acts{width:calc(100% - 660px);display:grid;grid-template-columns:repeat(5,auto)}.acts button{padding:0 8px;font-size:16px;justify-content:center;white-space:nowrap}.acts svg{width:15px;height:15px}
