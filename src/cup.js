@@ -19,7 +19,7 @@ export const cup = plan.map(([name, format, target], n) => {
   const act = Math.floor(n / 4)
   return {
     n, act, arena: order[act], format, target, champion: name ? null : champions[act], name: name || champions[act].name,
-    skill: 0.16 + n * 0.038, tier: clamp(1 + n * 0.17, 1, 4),
+    skill: 0.14 + n * 0.031, tier: clamp(1 + n * 0.17, 1, 4),
   }
 })
 export const names = [['Rurik', 1], ['Mira', 2], ['Toran', 3], ['Yrsa', 4], ['Korvin', 5], ['Sargon', 1], ['Selka', 2], ['Harun', 3], ['Aylin', 4], ['Boran', 5], ['Eren', 0], ['Vuk', 1], ['Dara', 2], ['Kaan', 3]]
@@ -43,7 +43,7 @@ export function roster(hero, game, tweak = 0, R = Math.random) {
     const mate = i < game.format[0],
       boss = game.champion && i === game.format[0]
     if (boss) {
-      out.push({ ...game.champion, champion: true, skill: clamp(skill + 0.12, 0, 1), up: Object.fromEntries(game.champion.gear.map((g) => [g, Math.min(2, Math.floor(game.tier) - 1)])) })
+      out.push({ ...game.champion, champion: true, skill: clamp(skill + 0.03, 0, 1) })
       continue
     }
     const [name, face] = pool[i % pool.length],
