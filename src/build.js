@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 const data = (mime, p) => `data:${mime};base64,` + fs.readFileSync(p).toString('base64')
-const images = ['hall', 'a0', 'a1', 'a2', 'a3', 'a4', 'rig'].map((k) => data('image/webp', `assets/${k}.webp`))
+const images = ['hall', 'a0', 'a1', 'a2', 'a3', 'a4', 'rig', 'forge'].map((k) => data('image/webp', `assets/${k}.webp`))
 const music = [1, 2, 3, 4, 5].map((i) => data('audio/mpeg', `assets/m${i}.mp3`))
 const js = await build({ entryPoints: ['./main.js'], absWorkingDir: process.cwd(), bundle: true, format: 'iife', target: 'es2020', minify: true, write: false })
 let css = `@font-face{font-family:King;src:url(${data('font/ttf', 'assets/Cinzel.ttf')});font-weight:700}`

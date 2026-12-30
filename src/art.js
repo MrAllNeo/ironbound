@@ -1,6 +1,8 @@
 import { stride, poseAt } from './motion.js'
-import coords from './atlas.json'
-import { items, clamp, looks, helmets, bows, twoHanded } from './items.js'
+import atlas from './atlas.json'
+import forged from './forge.json'
+import { items, clamp, looks, helmets, helmetTint, bows, shields, twoHanded } from './items.js'
+const coords = { ...atlas, ...forged }
 const type = (id) => id
 export const images = ASSETS.images.map((src) => {
   const im = new Image()
@@ -8,6 +10,7 @@ export const images = ASSETS.images.map((src) => {
   return im
 })
 export const rig = images[6]
+const sheet = (id) => (id in forged ? images[7] : rig)
 const pi = Math.PI,
   { sin, cos, atan2, hypot } = Math
 const mix = (x, y, k) => x + (y - x) * k
@@ -27,14 +30,14 @@ function steel(id, b, tint) {
     const ctx = tile.getContext('2d')
     const soft = tone[id] ?? (id.startsWith('w') ? 0.19 : 1)
     if (soft < 1) ctx.filter = 'saturate(' + soft + ')'
-    ctx.drawImage(rig, ...b, 0, 0, tile.width, tile.height)
+    ctx.drawImage(sheet(id), ...b, 0, 0, tile.width, tile.height)
     if (tint) {
       ctx.filter = 'none'
       ctx.globalCompositeOperation = 'multiply'
       ctx.fillStyle = tint
       ctx.fillRect(0, 0, tile.width, tile.height)
       ctx.globalCompositeOperation = 'destination-in'
-      ctx.drawImage(rig, ...b, 0, 0, tile.width, tile.height)
+      ctx.drawImage(sheet(id), ...b, 0, 0, tile.width, tile.height)
     }
     finishes.set(key, tile)
   }
@@ -42,15 +45,15 @@ function steel(id, b, tint) {
 }
 export function sprite(c, id, x, y, w, h, r = 0, ox = 0.5, oy = 0.5, tint) {
   const b = coords[id]
-  if (!b || !rig.naturalWidth) return
+  if (!b || !rig.naturalWidth || !sheet(id).naturalWidth) return
   if (!w) w = (b[2] * h) / b[3]
   if (!h) h = (b[3] * w) / b[2]
   c.save()
   c.translate(x, y)
   if (r) c.rotate(r)
-  if (tint || id.startsWith('w') || id in tone)
+  if (tint || (!(id in forged) && (id.startsWith('w') || id in tone)))
     c.drawImage(steel(id, b, tint), -w * ox, -h * oy, w, h)
-  else c.drawImage(rig, ...b, -w * ox, -h * oy, w, h)
+  else c.drawImage(sheet(id), ...b, -w * ox, -h * oy, w, h)
   c.restore()
 }
 function line(c, color, width, ...pts) {
@@ -73,10 +76,10 @@ function link(c, id, a, b, w, extraTop, extraBottom, tint) {
   const d = hypot(b.x - a.x, b.y - a.y) + extraTop + extraBottom
   sprite(c, id, a.x, a.y, w, d, angle - pi / 2, 0.5, extraTop / d, tint)
 }
-const blade = { 0: 122, 1: 105, 2: 112, 3: 184, 4: 118, 5: 74, 6: 152, 7: 158 }
-const grip = { 0: 0.5, 1: 0.17, 2: 0.5, 3: 0.5, 4: 0.42, 5: 0.5, 6: 0.5, 7: 0.25 }
-const handle = { 0: 0.816, 1: 0.72, 2: 0.74, 3: 0.685, 4: 0.84, 5: 0.792, 6: 0.85, 7: 0.68 }
-const gleam = { 7: '199,150,255', 2: '255,224,170', 6: '255,240,205' }
+const blade = { 0: 122, 1: 105, 2: 112, 3: 184, 4: 118, 5: 74, 6: 152, 7: 158, 60: 122, 61: 186, 62: 98, 63: 78, 64: 124, 65: 118, 66: 184 }
+const grip = { 0: 0.5, 1: 0.17, 2: 0.5, 3: 0.5, 4: 0.42, 5: 0.5, 6: 0.5, 7: 0.25, 60: 0.5, 61: 0.32, 62: 0.5, 63: 0.5, 64: 0.5, 65: 0.42, 66: 0.5 }
+const handle = { 0: 0.816, 1: 0.72, 2: 0.74, 3: 0.685, 4: 0.84, 5: 0.792, 6: 0.85, 7: 0.68, 60: 0.72, 61: 0.68, 62: 0.76, 63: 0.792, 64: 0.816, 65: 0.84, 66: 0.685 }
+const gleam = { 63: '150,255,120', 64: '255,150,70', 65: '190,130,255', 66: '170,225,255', 7: '199,150,255', 2: '255,224,170', 6: '255,240,205' }
 export function itemArt(c, id, x = 60, y = 60, z = 1.25) {
   if (!rig.naturalWidth) {
     rig.addEventListener('load', () => itemArt(c, id, x, y, z), { once: true })
@@ -84,13 +87,41 @@ export function itemArt(c, id, x = 60, y = 60, z = 1.25) {
   }
   const slot = items[id].slot
   if (id === 42) return boomerang(c, x, y, 34 * z, 0.5)
+  if (id === 44) return firepot(c, x, y, 30 * z, 0)
   const code = [
-    'w' + id, looks[id]?.torso, helmets[id], bows[id]?.[0], id === 41 ? 'w1' : 'w5',
+    'w' + id, looks[id]?.torso, helmets[id], bows[id]?.[0], id === 41 ? 'w1' : id === 43 ? 'w63' : 'w5', shields[id]?.[0],
   ][slot]
   const b = coords[code]
-  const size = (id === 17 || id === 40 ? 62 : 84) * z
+  const size = (id === 17 || id === 40 || id === 43 ? 62 : id === 56 ? 60 : slot === 5 ? 76 : 84) * z
   const turn = slot === 0 || slot === 4 ? 0.7 : slot === 3 ? 0.35 : 0
-  sprite(c, code, x, y, 0, size * Math.min(1, b[3] / b[2]), turn, 0.5, 0.5, looks[id]?.tint)
+  sprite(c, code, x, y, 0, size * Math.min(1, b[3] / b[2]), turn, 0.5, 0.5, looks[id]?.tint || helmetTint[id])
+}
+export function firepot(c, x, y, r, a) {
+  c.save()
+  c.translate(x, y)
+  c.rotate(a)
+  const g = c.createRadialGradient(-r * 0.3, -r * 0.2, r * 0.1, 0, 0, r)
+  g.addColorStop(0, '#c98a5e')
+  g.addColorStop(1, '#4a2418')
+  c.fillStyle = g
+  c.strokeStyle = '#1d0f0c'
+  c.lineWidth = r * 0.12
+  c.beginPath()
+  c.ellipse(0, r * 0.12, r * 0.72, r * 0.68, 0, 0, 7)
+  c.fill()
+  c.stroke()
+  c.fillStyle = '#6b3825'
+  c.fillRect(-r * 0.3, -r * 0.84, r * 0.6, r * 0.34)
+  c.strokeRect(-r * 0.3, -r * 0.84, r * 0.6, r * 0.34)
+  c.fillStyle = '#e7a13c'
+  c.fillRect(-r * 0.7, r * 0.02, r * 1.4, r * 0.13)
+  c.fillStyle = '#ffb03a'
+  c.beginPath()
+  c.moveTo(-r * 0.22, -r * 0.84)
+  c.quadraticCurveTo(-r * 0.3, -r * 1.25, r * 0.04, -r * 1.6)
+  c.quadraticCurveTo(r * 0.34, -r * 1.2, r * 0.22, -r * 0.84)
+  c.fill()
+  c.restore()
 }
 export function boomerang(c, x, y, r, a) {
   c.save()
@@ -279,25 +310,25 @@ export function warrior(c, a, t, z = 1) {
   }
   scarf(c, point(neck.x - 9, neck.y + 2), t, cloth, run, air)
   if (!boss) sprite(c, 'b3', torso.x - 27, torso.y - 1, 25, 85, -0.41)
+  const [guardArt, guardSize] = shields[a.gear[5]] || shields[50]
   const both = !a.bow && twoHanded.has(k) && !guard
   if (both) {
     // The shield rides on the back while both hands hold a heavy weapon.
-    sprite(c, gearLook.shield, torso.x - 21, torso.y + 12, 0, 60, -0.2, 0.5, 0.5, coat)
+    sprite(c, guardArt, torso.x - 21, torso.y + 12, 0, Math.min(84, guardSize * 0.8), -0.2, 0.5, 0.5)
   } else if (!a.bow) {
     const height = resting ? -108 : -115 - stance * 16 + sin(ph) * run * 6
     const ext = resting ? 41 : 42 + stance * 13 - run * (10 + cos(ph) * 10) - lunge * 19
     const hand = arm(c, set, far, point(ext + torso.x, height + squat * 0.42), 0, false)
     sprite(
       c,
-      gearLook.shield,
+      guardArt,
       hand.x,
       hand.y,
-      38 + stance * 19,
-      gearLook.shield === 'g5' ? 62 : 76,
+      (38 + stance * 19) * (guardSize < 50 ? 0.78 : guardSize > 100 ? 1.12 : 1),
+      guardSize,
       guard ? 0.08 : -0.14,
       0.45,
-      0.43,
-      coat
+      guardSize > 100 ? 0.36 : 0.43
     )
   }
   c.save()
@@ -310,11 +341,12 @@ export function warrior(c, a, t, z = 1) {
   c.rotate(theta * 0.48 + (a.bow ? (a.aim || 0) * 0.34 : 0) + recoil * -0.26)
   sprite(c, 'h' + face, 0, 0, 0, face === 5 ? 40 : 37, 0, 0.46, 0.91)
   if (helmed) {
-    if (helmet === 16) sprite(c, 'g3', -4, -16, 43, 44)
-    else if (helmet === 14) sprite(c, 'g1', 1, -19, 43, 55)
+    const tinted = helmetTint[helmet]
+    if (helmet === 16 || helmet === 32) sprite(c, 'g3', -4, -16, 43, 44, 0, 0.5, 0.5, tinted)
+    else if (helmet === 14 || helmet === 33) sprite(c, 'g1', 1, -19, 43, 55, 0, 0.5, 0.5, tinted)
     else if (helmet === 15) sprite(c, 'g2', 1, -23, 37, 47)
     else if (helmet === 30) sprite(c, 'g4', 1, -21, 45, 58)
-    else sprite(c, 'g0', 2, -20, 38, 29)
+    else sprite(c, 'g0', 2, -20, 38, 29, 0, 0.5, 0.5, tinted)
   }
   c.restore()
   if (a.arrows)
@@ -333,7 +365,7 @@ export function warrior(c, a, t, z = 1) {
     const aim = clamp(a.strikeAim || 0, -0.87, 0.92)
     const pump = run * (1 - 0.7 * air)
     let angle = resting
-      ? k === 3 || k === 7
+      ? k === 3 || k === 7 || k === 61 || k === 66
         ? 1.98
         : 2.26
       : 0.61 + breath * 0.035 + pump * (0.24 - 0.33 * cos(ph - 0.54))

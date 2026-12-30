@@ -23,8 +23,9 @@ export function surfaces(arena) {
 export const surfaceAt = (list, x, y) =>
   list.find((s) => Math.abs(s.y - y) < 4 && x > s.a - HW && x < s.b + HW)
 const cache = new Map()
-export function navigation(arena, speed, air) {
-  const key = arena.name + Math.round(speed / 12) + air
+export function navigation(base, speed, air, shut = false) {
+  const arena = shut && base.gates ? { ...base, solids: [...base.solids, ...base.gates], pads: base.pads } : base
+  const key = arena.name + shut + Math.round(speed / 12) + air
   if (cache.has(key)) return cache.get(key)
   const list = surfaces(arena),
     dt = 1 / 60

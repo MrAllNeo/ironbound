@@ -1,4 +1,4 @@
-import { warrior, sprite, portrait, itemArt, boomerang } from './art.js'
+import { warrior, sprite, portrait, itemArt, boomerang, firepot } from './art.js'
 import { Scene, glow, plan } from './scene.js'
 import { surface } from './texture.js'
 import { items, clamp } from './items.js'
@@ -25,19 +25,27 @@ export function size(W, q) {
 }
 export const width = () => canvas.width / quality
 export function prepare(m) {
-  scene = new Scene(m.arena)
+  scene = new Scene(m.base)
   scene.warm()
   sceneMatch = m
   cam = { x: 1500, y: 560, z: 0.72 }
 }
 export const toWorld = (p) => ({ x: (p.x - width() / 2) / cam.z + cam.x, y: (p.y - 360) / cam.z + cam.y })
-function track(m, dt, aim) {
+function track(m, dt, aim, mobile, pad = 1) {
   const p = m.player,
     W = width()
   let x, y, z
   if (m.phase === 'intro') {
     // Önce arenanın tamamı, sonra oyuncuya iniş.
-    const k = ease((3.6 - m.count - 0.5) / 2.6)
+    const who = m.speaker?.a
+    if (who && m.count > 3.5) {
+      // Önce konuşana yaklaş.
+      cam.x += (who.x + who.dir * 60 - cam.x) * (1 - Math.exp(-dt * 5))
+      cam.y += (who.y - 60 - cam.y) * (1 - Math.exp(-dt * 5))
+      cam.z += (1.55 - cam.z) * (1 - Math.exp(-dt * 4))
+      return limit(m, W)
+    }
+    const k = ease((3.1 - m.count) / 2.6)
     const fit = Math.max(W / 3060, 0.42)
     cam.z = fit + (1.3 - fit) * k
     cam.x = 1500 + (p.x + 60 * p.dir - 1500) * k
@@ -72,6 +80,12 @@ function track(m, dt, aim) {
   cam.x += (x - cam.x) * k
   cam.y += (y - cam.y) * k
   cam.z += (z - cam.z) * (1 - Math.exp(-dt * 3.6))
+  // Telefonda dövüş, düğmelerin üstünde kalan boşlukta geçsin.
+  if (mobile) {
+    const up = (38 * pad) / cam.z
+    cam.y += (y + up - cam.y) * k * 0.9 - (y - cam.y) * k * 0.9
+    cam.x += ((14 * pad) / cam.z) * k
+  }
   limit(m, W)
 }
 function limit(m, W) {
@@ -150,6 +164,8 @@ function person(m, a, t, fast) {
     c.restore()
   }
   if (a.dash > 0 && !fast) for (const k of [3, 2, 1]) stamp(a, t, a.color, 0.3 - k * 0.07, -a.rollDir * k * 30)
+  for (const kind in a.dots)
+    if (!a.dead && m.hitStop <= 0 && Math.random() < 0.14) m.sparks.push({ kind: 'mote', x: a.x + (Math.random() - 0.5) * 44, y: a.y - 20 - Math.random() * 110, vx: 0, vy: -40, size: 1.5, l: 0.45, full: 0.45, r: 0, color: kind === 'zehir' ? '#86e84f' : '#ff9440' })
   if (a.rage > 0 || a.wind > 0) {
     c.save()
     c.globalCompositeOperation = 'screen'
@@ -181,7 +197,7 @@ function tag(m, a, t) {
   const w = 74
   round(a.x - w / 2 - 2, y - 2, w + 4, 9, 4, 'rgba(8,8,14,.8)')
   round(a.x - w / 2, y, (w * Math.max(0, a.hp)) / a.max, 5, 2, a.color)
-  text(a.name, a.x, y - 12, 15, '#fff', 'center', 700)
+  text(a.name, a.x, y - 12, 15, a.team === m.player.team ? '#bfe2ff' : a.champion ? '#ffd98a' : '#fff', 'center', 700)
   if (a.streak >= 3) {
     sprite(c, 'g2', a.x, y - 38, 0, 26)
     text(a.streak, a.x + 22, y - 36, 15, '#ffd564', 'center', 800)
@@ -203,8 +219,9 @@ function shot(p, t) {
   c.save()
   c.translate(p.x, p.y)
   if (p.item === 42) boomerang(c, 0, 0, 24, p.spin)
+  else if (p.item === 44) firepot(c, 0, 0, 17, p.spin * 0.6)
   else if (p.item === 41) sprite(c, 'w1', 0, 0, 0, 62, p.spin * 0.8)
-  else if (p.item) sprite(c, 'w5', 0, 0, 0, 44, Math.atan2(p.vy, p.vx) + Math.PI / 2)
+  else if (p.item) sprite(c, p.item === 43 ? 'w63' : 'w5', 0, 0, 0, 44, Math.atan2(p.vy, p.vx) + Math.PI / 2)
   else {
     c.rotate(Math.atan2(p.vy, p.vx))
     arrow(p.bow)
@@ -354,7 +371,7 @@ function guide(m, p) {
   }
   c.globalAlpha = 1
 }
-const verbs = { yakin: '⚔', ok: '➳', kafa: '◎', bıçak: '✦', cukur: '⬇', dusme: '⬇' }
+const verbs = { yakin: '⚔', ok: '➳', kafa: '◎', bıçak: '✦', cukur: '⬇', dusme: '⬇', zehir: '☠', yan: '♨' }
 function hud(m, t, ui) {
   const W = width(),
     p = m.player,
@@ -365,7 +382,11 @@ function hud(m, t, ui) {
     total = n * bw + (n - 1) * gap,
     x0 = W / 2 - total / 2,
     lead = m.leader()
-  m.teams.forEach((q, i) => {
+  if (m.practice) {
+    round(W / 2 - 250, 14, 500, 62, 12, 'rgba(10,11,20,.78)', '#e8bd6c88')
+    text('ALIŞTIRMA', W / 2, 34, 19, '#ffe2a0', 'center', 800, 'UI', false)
+    text(`Verdiğin hasar ${Math.round(p.damage)}　Kafa vuruşu ${m.practiceHeads || 0}　Hedefler sana vurmaz`, W / 2, 58, 16, '#e8dfcc', 'center', 600, 'UI', false)
+  } else m.teams.forEach((q, i) => {
     const x = x0 + i * (bw + gap),
       y = 14,
       mine = q.id === p.team
@@ -391,7 +412,7 @@ function hud(m, t, ui) {
     if (lead === q) sprite(c, 'g2', x + bw - 58, y + 20, 0, 21)
   })
   const left = Math.max(0, m.limit - m.time)
-  text(m.sudden ? 'ALTIN ÖLDÜRME' : `Hedef ${m.target}　${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, W / 2, 80, 17, m.sudden ? '#ffd564' : left < 30 ? '#ff9a80' : '#e8dfcc', 'center', 700)
+  if (!m.practice) text(m.sudden ? 'ALTIN ÖLDÜRME' : `Hedef ${m.target}　${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, W / 2, 80, 17, m.sudden ? '#ffd564' : left < 30 ? '#ff9a80' : '#e8dfcc', 'center', 700)
 
   // Oyuncu
   const by = ui.mobile ? 16 : 640,
@@ -418,10 +439,11 @@ function hud(m, t, ui) {
     [p.gear[3], p.bow, ''],
     [p.gear[4], p.ammo > 0, p.ammo],
     [p.spare, p.gearCd <= 0, ''],
+    [p.gear[5], !(p.shieldDown > 0) && !p.bow, ''],
   ]
   const iy = ui.mobile ? by : 640,
     ix = bx + 344
-  if (ix + 256 < x0 - 10 || !ui.mobile)
+  if (ix + 320 < x0 - 10 || !ui.mobile)
     slots.forEach(([id, on, k], i) => {
       if (id == null) return
       const x = ix + i * 64
@@ -430,9 +452,9 @@ function hud(m, t, ui) {
       itemArt(c, id, x + 28, iy + 32, 0.58)
       c.globalAlpha = 1
       if (k !== '') text(k, x + 47, iy + 48, 15, '#ffe2a0')
-      if (!ui.mobile) text(['Q', 'Q', 'E', 'B'][i], x + 10, iy + 14, 12, '#cbb893', 'center', 700)
+      if (!ui.mobile) text(['Q', 'Q', 'E', 'B', ''][i], x + 10, iy + 14, 12, '#cbb893', 'center', 700)
     })
-  let bufx = ix + 4 * 64 + 6
+  let bufx = ix + 5 * 64 + 6
   for (const [k, sec] of [['ofke', p.rage], ['ruzgar', p.wind]])
     if (sec > 0) {
       text(`${RUNES[k].name.split(' ')[0]} ${Math.ceil(sec)}`, bufx + 40, iy + 32, 18, RUNES[k].color)
@@ -454,6 +476,7 @@ function hud(m, t, ui) {
     c.globalAlpha = 1
   })
   minimap(m, W, ui)
+  if (ui.order) text('Emir: ' + ui.order, ui.mobile ? 18 : bx, ui.mobile ? 176 : 622, 17, '#bfe2ff', 'left', 700)
   banner(m, t, W)
   if (p.dead && m.phase === 'play') {
     c.fillStyle = 'rgba(20,4,8,.34)'
@@ -517,6 +540,31 @@ export function clearBanners() {
 }
 function banner(m, t, W) {
   if (m.phase === 'intro') {
+    const say = m.speaker
+    if (say && m.count > 3.5) {
+      const w = Math.min(880, W - 80),
+        x = W / 2 - w / 2
+      round(x, 500, w, 132, 16, 'rgba(10,10,18,.88)', say.a.color)
+      portrait(c, say.a.face, x + 72, 566, 48)
+      text(say.a.name, x + 140, 535, 24, '#ffd98a', 'left', 700, 'King', false)
+      c.font = '600 22px UI'
+      const words = say.text.split(' '),
+        shown = Math.floor(Math.max(0, m.introTime - m.count - 0.3) * 34)
+      let line = '',
+        y = 573,
+        used = 0
+      for (const q of [...words, null]) {
+        if (q === null || c.measureText(line + q).width > w - 180) {
+          text(line.slice(0, Math.max(0, shown - used)), x + 140, y, 22, '#fff', 'left', 600, 'UI', false)
+          used += line.length
+          y += 32
+          line = ''
+        }
+        if (q) line += q + ' '
+      }
+      text('Geçmek için dokun', x + w - 18, 612, 14, '#b9ad9a', 'right', 600, 'UI', false)
+      return
+    }
     const n = Math.ceil(m.count),
       k = 1 - (m.count % 1)
     if (n <= 3) text(n, W / 2, 330, 150 - 40 * ease(k * 3), `rgba(255,228,170,${1 - k * 0.6})`, 'center', 700, 'King')
@@ -619,7 +667,7 @@ export function paint(m, t, dt, ui) {
   // Yavaş telefonda önce süslerden kısılır.
   slow = slow * 0.95 + (dt > 0.026 ? 1 : 0) * 0.05
   const fast = slow > 0.6
-  track(m, Math.min(dt, 0.05), ui.aim)
+  track(m, Math.min(dt, 0.05), ui.aim, ui.mobile, ui.pad)
   const W = width(),
     j = ui.shake ? m.shake : 0
   m.view = { x0: cam.x - W / 2 / cam.z, x1: cam.x + W / 2 / cam.z, y0: cam.y - 360 / cam.z, y1: cam.y + 360 / cam.z }
@@ -631,12 +679,30 @@ export function paint(m, t, dt, ui) {
   c.scale(v.z, v.z)
   c.translate(-v.x, -v.y)
   scene.play(c, v, W, t)
-  rune(m, t)
+  scene.moving(c, m, t)
+  if (!m.practice) rune(m, t)
+  for (const p of m.pools) {
+    c.save()
+    c.globalCompositeOperation = 'screen'
+    glow(c, p.x, p.y - 12, p.r * 1.5, '#ff6a1e', 0.55 * clamp(p.t, 0, 1) + 0.08 * Math.sin(t * 17))
+    c.restore()
+    for (let i = 0; i < 9; i++) {
+      const u = (i + 0.5) / 9,
+        h = (26 + 18 * Math.sin(t * 11 + i * 2.3)) * clamp(p.t * 1.5, 0, 1) * (1 - Math.abs(u - 0.5))
+      c.fillStyle = i % 2 ? '#ff8a2c' : '#ffc64a'
+      c.beginPath()
+      const fx = p.x + (u - 0.5) * p.r * 2
+      c.moveTo(fx - 11, p.y + 2)
+      c.quadraticCurveTo(fx - 8, p.y - h * 0.7, fx + Math.sin(t * 9 + i) * 5, p.y - h)
+      c.quadraticCurveTo(fx + 9, p.y - h * 0.6, fx + 11, p.y + 2)
+      c.fill()
+    }
+  }
   for (const p of m.stuck) {
     c.save()
     c.globalAlpha = clamp(p.l, 0, 1)
     c.translate(p.x, p.y)
-    if (p.item) sprite(c, p.item === 41 ? 'w1' : 'w5', 0, 0, 0, p.item === 41 ? 56 : 42, p.r + Math.PI / 2, 0.5, 0.2)
+    if (p.item) sprite(c, p.item === 41 ? 'w1' : p.item === 43 ? 'w63' : 'w5', 0, 0, 0, p.item === 41 ? 56 : 42, p.r + Math.PI / 2, 0.5, 0.2)
     else {
       c.rotate(p.r)
       arrow(p.bow)

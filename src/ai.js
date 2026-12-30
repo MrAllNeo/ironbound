@@ -4,17 +4,19 @@ import { navigation, route, surfaceAt } from './nav.js'
 // Rakipler oyuncunun bastığı tuşların aynısını üretir. Gizli hız ya da hasar yok;
 // ustalık (skill) yalnız tepki süresini, nişanı ve karar kalitesini değiştirir.
 export function think(m, a, dt) {
+  if (a.dummy) return dummy(m, a, dt)
   const b = a.brain,
     R = m.rnd,
+    sty = a.style,
     c = { move: 0, jumpHeld: true }
-  const nav = navigation(m.arena, a.st.speed, a.st.air)
+  const nav = navigation(m.base, a.st.speed, a.st.air, m.gateShut)
   for (const k of ['pick', 'mood', 'react', 'release', 'plan', 'still', 'guard', 'wait']) b[k] = Math.max(0, (b[k] || 0) - dt)
 
   const here = a.grounded ? surfaceAt(nav.list, a.x, a.y) : null
   if (here) b.home = here
   if (!b.pick || !b.foe || b.foe.dead) {
     b.pick = 0.5 + R() * 0.5
-    b.foe = choose(m, a, b.foe)
+    b.foe = choose(m, a, b.foe, a.mate ? m.order : 0)
   }
   const foe = b.foe
   if (!b.mood) {
@@ -48,9 +50,9 @@ export function think(m, a, dt) {
     const arrow = m.shots.find((p) => p.team !== a.team && Math.sign(p.vx) === Math.sign(a.x - p.x) && Math.abs(p.x - a.x) < 420 && Math.abs(p.y + (p.vy * Math.abs(a.x - p.x)) / Math.abs(p.vx || 1) - a.y + 80) < 110)
     const blow = m.fighters.find((e) => e.team !== a.team && !e.dead && e.swing > 0 && e.contact > 0.04 && Math.abs(e.y - a.y) < 110 && Math.abs(e.x - a.x) < e.st.reach + 50 && Math.sign(a.x - e.x) === e.lockDir)
     const threat = arrow?.a || blow
-    if (threat && R() < 0.12 + a.skill * 0.62) {
+    if (threat && R() < (0.12 + a.skill * 0.62) * (sty.guard || 1)) {
       const heavy = blow?.powerStrike
-      if ((heavy || a.bow || a.energy < 20) && a.energy > 34 && R() < 0.6) {
+      if ((heavy || a.bow || a.energy < 20) && a.energy > 34 && R() < 0.6 * (sty.dash || 1)) {
         c.dash = true
         b.dodge = heavy || R() < 0.5 ? Math.sign(a.x - threat.x) || 1 : Math.sign(threat.x - a.x) || 1
         b.dodgeTime = 0.2
@@ -84,7 +86,7 @@ export function think(m, a, dt) {
     const inReach = Math.abs(dx) < reach + 8 && Math.abs(dy) < 95
     if (inReach && a.cd <= 0 && !a.swing && !b.wait && !blocked(m.arena, a.x, a.y - 80, foe.x, foe.y - 70)) {
       c.attackHit = c.attack = true
-      b.heavy = a.energy > 30 && (foe.block || foe.stun > 0.3 ? R() < 0.75 : R() < (shielded ? 0.45 : 0.2))
+      b.heavy = a.energy > 30 && (foe.block || foe.stun > 0.3 ? R() < 0.75 : R() < (shielded ? 0.45 : 0.2) * (sty.heavy || 1))
       if (shielded && R() < a.skill * 0.45) c.aimY = foe.y - 150
       b.wait = (1 - a.skill) * (0.14 + R() * 0.6)
     } else if (a.swing > 0) c.attack = b.heavy
@@ -97,15 +99,29 @@ export function think(m, a, dt) {
   }
   return finishMove(m, a, b, c, nav, here, foe, clear, far, reach)
 }
-function choose(m, a, old) {
+function dummy(m, a, dt) {
+  const p = m.player,
+    b = a.brain
+  if (a.hp < a.max && a.calm > 2.5) a.hp = a.max
+  a.energy = Math.max(a.energy, 20)
+  if (a.dummy === 'dur') return { move: 0, aimX: p.x, aimY: a.y - 80 }
+  b.walk = b.walk || 1
+  const nav = navigation(m.base, a.st.speed, a.st.air, m.gateShut),
+    s = a.grounded && surfaceAt(nav.list, a.x, a.y)
+  if (s && (a.x > s.b - 50 || a.x < s.a + 50)) b.walk = a.x > (s.a + s.b) / 2 ? -1 : 1
+  return { move: b.walk * 0.55 }
+}
+function choose(m, a, old, order) {
   let best,
     top = -1e9
   const lead = m.leader()
   for (const e of m.foes(a)) {
     const d = Math.hypot(e.x - a.x, (e.y - a.y) * 1.6)
     let s = -d + (e === old ? 130 : 0) + (1 - e.hp / e.max) * 260 + (a.revenge === e ? 170 : 0) + (lead?.id === e.team ? 140 : 0) + (e.inv > 0 ? -400 : 0)
+    if (order === 1) s -= Math.hypot(e.x - m.player.x, e.y - m.player.y) * 1.2
+    if (order === 2 && m.player.focus === e) s += 900
     // Aynı takımdan ikinci kişi başka hedef arar.
-    for (const f of m.fighters) if (f !== a && f.team === a.team && f.brain.foe === e) s -= 150
+    if (order !== 2) for (const f of m.fighters) if (f !== a && f.team === a.team && f.brain.foe === e) s -= 150
     if (s > top) {
       top = s
       best = e
@@ -193,9 +209,26 @@ function finishMove(m, a, b, c, nav, here, foe, clear, far, reach) {
     gs = fs && nav.list[fs.id]
     gx = foe.x
   }
+  // Oyuncunun emri: yanında kal ya da tepeyi tut. Dibine giren rakiple yine dövüşür.
+  if (a.mate && m.order && m.order !== 2 && !(foe && far < 300)) {
+    const p = m.player
+    const to = m.order === 3 ? { x: m.arena.rune[0] + (a.id % 2 ? 60 : -60), y: m.arena.rune[1] } : p.dead ? null : p
+    const ps = to && (surfaceAt(nav.list, to.x, to.y) || (m.order === 1 && b.lead))
+    if (ps && nav.list[ps.id]) {
+      b.lead = ps
+      if (Math.abs(to.x - a.x) > (m.order === 1 ? 130 : 26) || ps.id !== here.id) {
+        gs = nav.list[ps.id]
+        gx = to.x
+        b.duty = true
+      } else {
+        c.move = 0
+        return c
+      }
+    }
+  } else b.duty = false
   if (!gs) gs = here
   // Yayla iyi görüş varsa koşturma: mesafeyi koru, sağa sola kay.
-  if (a.bow && clear && foe && far > 200) {
+  if (a.bow && clear && foe && far > 200 && !b.duty) {
     if (!b.still) {
       b.still = 0.5 + R() * 0.9
       b.drift = R() < 0.35 ? 0 : R() < 0.5 ? -1 : 1
@@ -209,8 +242,8 @@ function finishMove(m, a, b, c, nav, here, foe, clear, far, reach) {
     if (foe && !a.bow && gx === foe.x) {
       const want = reach * 0.72
       c.move = Math.abs(dx) > want ? Math.sign(dx) : Math.abs(dx) < 40 ? -Math.sign(dx) : 0
-      if (Math.abs(dx) > 330 && a.energy > 70 && R() < 0.012 * (0.5 + a.skill)) c.dash = true
-      if (!b.wait && Math.abs(dx) < 200 && R() < 0.004) c.jump = true
+      if (Math.abs(dx) > 330 && a.energy > 70 && R() < 0.012 * (0.5 + a.skill) * (a.style.dash || 1)) c.dash = true
+      if (!b.wait && Math.abs(dx) < 200 && R() < 0.004 * (a.style.jump || 1) ** 2) c.jump = true
     } else if (a.bow && far < 260) c.move = safe(here, a, -Math.sign(dx))
     else c.move = Math.abs(dx) > 16 ? Math.sign(dx) : 0
     c.move = safe(here, a, c.move)

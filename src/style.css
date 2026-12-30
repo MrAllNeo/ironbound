@@ -103,12 +103,29 @@ table{border-collapse:collapse;width:100%;font-size:18px;background:#10111dcc;bo
 .unlock{display:flex;justify-content:center;gap:8px;color:#8fd6b4!important}
 #note{position:absolute;left:50%;bottom:96px;transform:translate(-50%,16px);padding:13px 24px;border-radius:26px;background:#f0bf68;color:#20160a;opacity:0;transition:.2s;pointer-events:none}
 #note.show{opacity:1;transform:translate(-50%,0)}
-/* dokunmatik */
-#stick{position:absolute;left:72px;top:502px;width:156px;height:156px;border-radius:50%;background:#0b0c1666;border:2px solid #ffffff3d;pointer-events:none}
-#stick i{position:absolute;left:41px;top:41px;width:70px;height:70px;border-radius:50%;background:#ffffff59;border:2px solid #ffffff8a}
-.keys button{position:absolute;width:82px;height:82px;border-radius:50%;background:#0d0f1b9e;border:2px solid #ffffff4a;display:grid;place-items:center}
-.keys svg{width:34px;height:34px}.keys .hit{background:#f0bf68cc;color:#20160a}
-.keys .k-attack{width:128px;height:128px;right:34px;bottom:34px;background:#b8362ac4;border-color:#ffb09a}.keys .k-attack svg{width:50px;height:50px}
-.k-jump{right:182px;bottom:30px}.k-dash{right:178px;bottom:126px}.k-block{right:90px;bottom:180px}
-.keys .k-swap{right:280px;bottom:34px;width:70px;height:70px}.keys .k-toss{right:272px;bottom:116px;width:70px;height:70px}.keys .k-armor{right:20px;bottom:256px;width:62px;height:62px}
-.acts{width:calc(100% - 660px);display:grid;grid-template-columns:repeat(5,auto)}.acts button{padding:0 8px;font-size:16px;justify-content:center;white-space:nowrap}.acts svg{width:15px;height:15px}
+/* dokunmatik: boy ve yer main.js layPad() içinde hesaplanır */
+#stick{position:absolute;border-radius:50%;background:#0b0c1680;border:3px solid #ffffff55;pointer-events:none}
+#stick i{position:absolute;border-radius:50%;background:#ffffff66;border:3px solid #ffffff99}
+.keys button{position:absolute;border-radius:50%;background:#0d0f1bb8;border:3px solid #ffffff66;display:grid;place-items:center}
+.keys svg{width:44%;height:44%}.keys .hit{background:#f0bf68e6;color:#20160a}
+.keys .k-attack{background:#b8362ae0;border-color:#ffb09a}
+.keys .k-order{border-color:#7fc4ff}
+[data-scene=settings] .keys,[data-scene=settings] #stick{pointer-events:none}
+.veil.thin{background:#07080f8c}
+/* 1.2 */
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair button{padding:0 10px}
+.home{top:26px;gap:10px}.home button{min-height:52px}.home .lead{margin-bottom:8px}
+.acts{display:grid;grid-template-columns:repeat(4,1fr);width:calc(100% - 660px);top:92px}.acts button{min-height:44px;padding:0 6px;font-size:16px;justify-content:center;white-space:nowrap}.acts svg{width:15px;height:15px}
+.ladder{top:196px;gap:10px}.rung{height:114px}
+.cards{grid-template-columns:repeat(8,1fr);gap:10px}.cards b{font-size:15px;padding:8px 2px;line-height:1.15;min-height:50px;display:grid;place-items:center}
+.build{top:262px}
+.shelf{grid-template-columns:repeat(5,1fr);gap:8px;top:154px}.shelf button{height:176px;padding:4px}.shelf canvas{width:80px;height:80px}.shelf b{font-size:14.5px}.shelf small{font-size:13px;line-height:1.1}
+.units{position:absolute;left:380px;top:20px;display:flex;gap:8px}.units button{display:flex;align-items:center;gap:9px;padding:4px 16px 4px 5px;height:52px;border-radius:26px;background:#1b1d2ecc;border:1px solid var(--line);font-size:18px}.units canvas{width:42px;height:42px}.units .on{border-color:var(--gold);background:#3a2d1ae6}
+[data-scene=team] #art:after{background:#090a14d6}
+.mates{position:absolute;left:28px;right:28px;top:100px;bottom:22px;display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.mates article{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px 14px;display:flex;flex-direction:column;gap:8px}
+.mates .on{border-color:var(--gold)}.mates canvas{height:228px;align-self:center}.mates p{font-size:16px;line-height:1.35;color:var(--dim);flex:1}.mates .stat b{font-size:14px}
+.mates button{min-height:46px;border-radius:10px;background:#1b1d2ee6;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:8px;font-size:17px;font-weight:700}.mates button svg{width:20px;height:20px}
+.relic{align-items:center;color:#ffd98a!important}.relic canvas{width:52px;height:52px}
+.result{gap:10px}.result h1{font-size:66px}
+.k-toss:after{content:attr(data-n);position:absolute;right:12%;bottom:8%;font-size:22px;font-weight:800;color:#ffe2a0}

@@ -1,4 +1,4 @@
-import { items, fighterStats, clamp, boost, twoHanded } from './items.js'
+import { items, fighterStats, clamp, boost, twoHanded, like } from './items.js'
 import { arenas } from './arenas.js'
 import { step, inPit, blocked, HW, TALL, JUMP, AIRJUMP } from './physics.js'
 import { motionFor, CONTACT } from './moves.js'
@@ -14,8 +14,12 @@ export const RUNES = {
 const ARROW_G = 900
 export const formatName = (f) => f.join('v')
 export class Match {
-  constructor({ arena, format, target, roster, limit = 300, rnd = Math.random }) {
-    this.arena = arenas[arena]
+  constructor({ arena, format, target, roster, limit = 300, rnd = Math.random, intro = 3.6, practice = false }) {
+    // Hareketli parçalar maça özel; ana plan yol bulma için sabit kalır.
+    this.base = arenas[arena]
+    this.gateShut = false
+    this.arena = this.live()
+    this.practice = practice
     this.map = arena
     this.format = format
     this.target = target
@@ -23,7 +27,9 @@ export class Match {
     this.rnd = rnd
     this.time = 0
     this.phase = 'intro'
-    this.count = 3.6
+    this.count = this.introTime = intro
+    this.pools = []
+    this.order = 0
     this.fighters = []
     this.shots = []
     this.stuck = []
@@ -34,7 +40,7 @@ export class Match {
     this.sounds = []
     this.shake = this.hitStop = this.slowmo = 0
     this.rune = { next: 18, kind: null }
-    this.surfaces = surfaces(this.arena)
+    this.surfaces = surfaces(this.base)
     const most = Math.max(...format)
     this.teams = format.map((size, id) => ({ id, size, score: 0, color: COLORS[id], name: TEAMS[id] }))
     let n = 0
@@ -49,15 +55,125 @@ export class Match {
     // Eksik kişi başına dayanıklılık: 1v2v2'de tek kalan da kazanabilsin.
     const hp = Math.round(st.hp * (1 + 0.6 * lonely))
     const a = {
-      id, team, name: who.name, face: who.face, human: !!who.human, skill: who.skill ?? 0.5, champion: !!who.champion,
+      id, team, mate: !!who.mate, dummy: who.dummy, lines: who.lines, style: who.style || {}, dots: {}, name: who.name, face: who.face, human: !!who.human, skill: who.skill ?? 0.5, champion: !!who.champion,
       taste: who.taste ?? this.rnd(), gear: who.gear.slice(), up: who.up || {}, spare: who.spare, lonely, st, hp, max: hp,
       size: who.champion ? 0.84 : 0.79, cloth: COLORS[team], helmet: true, color: COLORS[team],
-      x: 0, y: 0, vx: 0, vy: 0, dir: 1, energy: st.stamina, bow: false, chain: 0, ammo: items[who.gear[4]].ammo,
+      x: 0, y: 0, vx: 0, vy: 0, dir: 1, energy: st.stamina, bow: false, chain: 0, ammo: st.ammo,
       kills: 0, deaths: 0, heads: 0, damage: 0, streak: 0, best: 0, coins: 0, multi: 0, multiTime: 0, aim: 0, draw: 0, revenge: null,
       span: 0.5, swing: 0, contact: 0, motion: 0, step: 0, gait: 0, air: 0, lean: 0, brace: 0, powerStrike: false, brain: {},
     }
     for (const k of timers) a[k] = 0
     this.fighters.push(a)
+  }
+  live() {
+    const b = this.base
+    return { ...b, solids: [...b.solids, ...(this.gateShut ? b.gates || [] : [])], ledges: [...b.ledges, ...(b.movers || []).map((q) => q.at || (q.at = q.box.slice())), ...(b.crumbs || []).map((q) => q.slice())] }
+  }
+  // Asansörler, çöken köprüler ve kapılar.
+  machinery(dt) {
+    const b = this.base
+    if (b.movers) {
+      const n = b.ledges.length
+      b.movers.forEach((q, i) => {
+        const at = this.arena.ledges[n + i],
+          k = 0.5 - 0.5 * Math.cos(((this.time + (q.phase || 0)) / q.time) * Math.PI * 2)
+        const nx = q.box[0] + q.dx * k,
+          ny = q.box[1] + q.dy * k
+        for (const a of this.fighters)
+          if (!a.dead && a.on === at && a.grounded) {
+            a.x += nx - at[0]
+            a.y += ny - at[1]
+          }
+        at[0] = nx
+        at[1] = ny
+      })
+    }
+    if (b.crumbs) {
+      const n = b.ledges.length + (b.movers?.length || 0)
+      this.cracks ??= b.crumbs.map(() => ({ worn: 0, gone: 0 }))
+      b.crumbs.forEach((q, i) => {
+        const at = this.arena.ledges[n + i],
+          s = this.cracks[i]
+        if (s.gone > 0) {
+          if ((s.gone -= dt) <= 0) {
+            s.worn = 0
+            at[1] = q[1]
+          }
+          return
+        }
+        if (this.fighters.some((a) => !a.dead && a.grounded && a.on === at)) s.worn += dt
+        else s.worn = Math.max(0, s.worn - dt * 0.5)
+        if (s.worn > 0.75) {
+          s.gone = 5
+          at[1] = 9000
+          for (let k = 0; k < 4; k++) this.burst(q[0] + (q[2] * (k + 0.5)) / 4, q[1] + 10, '#9a7a5c', 6, { kind: 'chip', up: 0.4 })
+          this.sfx('break', { x: q[0] + q[2] / 2, y: q[1] }, { wood: true })
+        }
+      })
+    }
+    if (b.gates && this.phase === 'play') {
+      const t = this.time % 18,
+        shut = t > 10
+      this.gateWarn = !shut && t > 8.5
+      if (shut !== this.gateShut) {
+        this.gateShut = shut
+        const old = this.arena
+        this.arena = this.live()
+        this.arena.ledges = old.ledges
+        for (const [x, y, w, h] of b.gates) {
+          this.sfx('slam', { x: x + w / 2, y: y + h })
+          this.burst(x + w / 2, y + h, '#a89a86', 14, { kind: 'dust' })
+          // Kapının altında kalan ezilmez, kenara itilir.
+          if (shut)
+            for (const a of this.fighters)
+              if (!a.dead && a.y > y && a.y - TALL < y + h && Math.abs(a.x - x - w / 2) < w / 2 + HW) {
+                a.x = a.x < x + w / 2 ? x - HW - 1 : x + w + HW + 1
+                a.stun = 0.4
+              }
+        }
+        for (const a of this.fighters) a.brain.path = null
+      }
+    }
+  }
+  // Zehir ve yanma. Aynı tür yenilenir, üst üste binmez.
+  afflict(a, b, [kind, dps, time]) {
+    if (b.dead || b.inv > 0) return
+    b.dots[kind] = { by: a, dps, t: time * b.st.cure, tick: b.dots[kind]?.tick ?? 0.5 }
+  }
+  burning(dt) {
+    for (const p of this.pools) {
+      p.t -= dt
+      if (Math.random() < dt * 26) this.sparks.push({ kind: 'mote', x: p.x + (Math.random() - 0.5) * p.r * 1.8, y: p.y - 4, vx: 0, vy: -70 - Math.random() * 90, size: 1.4 + Math.random() * 1.6, l: 0.5, full: 0.5, r: 0, color: Math.random() < 0.5 ? '#ff8a2c' : '#ffd05a' })
+      for (const b of this.fighters) if (b.team !== p.a.team && !b.dead && Math.abs(b.x - p.x) < p.r && b.y > p.y - 50 && b.y < p.y + 12) this.afflict(p.a, b, ['yan', 11, 1.2])
+    }
+    this.pools = this.pools.filter((p) => p.t > 0)
+    for (const b of this.fighters) {
+      if (b.dead) {
+        b.dots = {}
+        continue
+      }
+      for (const kind in b.dots) {
+        const d = b.dots[kind]
+        d.t -= dt
+        if ((d.tick -= dt) <= 0) {
+          d.tick = 0.5
+          const loss = Math.max(1, Math.round(d.dps * 0.5))
+          b.hp -= loss
+          b.calm = 0
+          d.by.damage += loss
+          b.last = { a: d.by, t: this.time, w: -1, dot: kind }
+          this.burst(b.x, b.y - 80, kind === 'zehir' ? '#7fe04a' : '#ff9a3c', 4, { kind: 'mote' })
+          if (d.by.human || b.human) this.label(b, '−' + loss, kind === 'zehir' ? '#a4ee6a' : '#ffb15c')
+          if (b.hp <= 0) {
+            this.kill(b, d.by, 0, b.last)
+            break
+          }
+        }
+        if (d.t <= 0) delete b.dots[kind]
+      }
+      b.calm = (b.calm || 0) + dt
+      if (b.gear[1] === 26 && !b.dead && b.calm > 3 && b.hp < b.max) b.hp = Math.min(b.max, b.hp + b.max * 0.035 * dt)
+    }
   }
   foes(a) {
     return this.fighters.filter((b) => b.team !== a.team && !b.dead)
@@ -78,8 +194,9 @@ export class Match {
         spots.push([Math.min(near, 1300) + this.rnd() * 260, x, s.y])
       }
     spots.sort((p, q) => q[0] - p[0])
-    const [, x, y] = spots[Math.floor(this.rnd() * Math.min(3, spots.length))]
-    Object.assign(a, { x, y, vx: 0, vy: 0, hp: a.max, energy: a.st.stamina, dead: 0, grounded: true, swing: 0, contact: 0, draw: 0, bow: a.brain.bow ?? false, block: false, dir: x < 1500 ? 1 : -1, last: null, flow: 0, ammo: items[a.gear[4]].ammo })
+    let [, x, y] = spots[Math.floor(this.rnd() * Math.min(3, spots.length))]
+    if (a.home) [x, y] = a.home
+    Object.assign(a, { x, y, vx: 0, vy: 0, hp: a.max, energy: a.st.stamina, dead: 0, grounded: true, swing: 0, contact: 0, draw: 0, bow: a.brain.bow ?? false, block: false, dir: x < 1500 ? 1 : -1, last: null, flow: 0, ammo: a.st.ammo, dots: {}, calm: 0 })
     for (const k of timers) a[k] = 0
     a.inv = first ? 0 : 1.3
     a.brain.path = null
@@ -147,12 +264,12 @@ export class Match {
       a.needRelease = true
     }
     if (c.block && canBlock) {
-      if (!a.block) a.parry = 0.17
+      if (!a.block) a.parry = st.parry
       a.block = true
     } else a.block = false
 
     if (c.dash && !(a.dash > 0) && !(a.dashCd > 0) && !a.swing) {
-      const cost = a.wind > 0 ? 0 : { hafif: 18, orta: 25, agir: 32 }[items[a.gear[1]].cls]
+      const cost = a.wind > 0 ? 0 : { hafif: 18, orta: 25, agir: 32 }[items[a.gear[1]].cls] * st.dash
       if (a.energy >= cost) {
         a.energy -= cost
         a.dash = 0.2
@@ -230,10 +347,10 @@ export class Match {
       f = items[w].feel
     a.powerStrike = heavy
     a.motion = motionFor(w, a.chain, heavy)
-    a.finisher = !heavy && w === 0 && a.motion === 2
+    a.finisher = !heavy && like(w) === 0 && a.motion === 2
     a.chain++
     a.chainTime = 1.1
-    a.span = heavy ? f.heavy : clamp(a.st.rate + 0.16, 0.36, 0.78) * (w === 4 ? 1 - 0.07 * Math.min(4, a.flow || 0) : 1)
+    a.span = heavy ? f.heavy : clamp(a.st.rate + 0.16, 0.36, 0.78) * (like(w) === 4 ? 1 - 0.07 * Math.min(4, a.flow || 0) : 1)
     a.swing = a.span
     a.contact = a.span * CONTACT
     a.cd = Math.max(a.span, a.st.rate)
@@ -293,12 +410,17 @@ export class Match {
     const r = a.aim + (this.rnd() - 0.5) * Math.min(0.12, tremble)
     const bow = items[a.gear[3]],
       power = a.draw
-    const [x, y] = this.muzzle(a, r)
-    const v = a.st.velocity * (0.45 + 0.55 * power)
-    this.shots.push({
-      a, team: a.team, x, y, px: x, py: y, y0: a.y, kind: 'ok', bow: a.gear[3], vx: Math.cos(r) * a.dir * v, vy: Math.sin(r) * v,
+    const v = a.st.velocity * (0.45 + 0.55 * power),
+      n = bow.arrows || 1
+    let x, y
+    for (let i = 0; i < n; i++) {
+      const q = r + (i - (n - 1) / 2) * 0.085
+      ;[x, y] = this.muzzle(a, q)
+      this.shots.push({
+      a, team: a.team, x, y, px: x, py: y, y0: a.y, kind: 'ok', bow: a.gear[3], vx: Math.cos(q) * a.dir * v, vy: Math.sin(q) * v, dot: bow.dot,
       g: ARROW_G * (bow.flat ? 0.3 : 1), power, damage: a.st.bow * (0.35 + 0.65 * power), pierce: bow.pierce || 0, life: 2.6, trail: [], hit: [],
-    })
+      })
+    }
     a.cd = 0.24
     a.loosed = 0.22
     a.vx -= a.dir * 40 * power
@@ -315,8 +437,8 @@ export class Match {
     if (!(a.reload > 0)) a.reload = t.reload
     const v = t.velocity
     this.shots.push({
-      a, team: a.team, x, y, px: x, py: y, y0: a.y, kind: 'at', item: a.gear[4], vx: Math.cos(r) * a.dir * v, vy: Math.sin(r) * v - (a.gear[4] === 41 ? 160 : 0),
-      g: a.gear[4] === 41 ? 1300 : a.gear[4] === 42 ? 0 : 420, damage: a.st.thrown, power: 1, life: a.gear[4] === 42 ? 1.7 : 2, pierce: a.gear[4] === 42 ? 9 : 0, trail: [], hit: [], spin: 0,
+      a, team: a.team, x, y, px: x, py: y, y0: a.y, kind: 'at', item: a.gear[4], vx: Math.cos(r) * a.dir * v, vy: Math.sin(r) * v - (a.gear[4] === 41 || a.gear[4] === 44 ? 160 : 0),
+      dot: t.dot, g: a.gear[4] === 41 || a.gear[4] === 44 ? 1300 : a.gear[4] === 42 ? 0 : 420, damage: a.st.thrown, power: 1, life: a.gear[4] === 42 ? 1.7 : 2, pierce: a.gear[4] === 42 ? 9 : 0, trail: [], hit: [], spin: 0,
     })
     this.sfx('throw', a)
   }
@@ -344,7 +466,8 @@ export class Match {
       hits = [],
       lineAt = new Map()
     for (const b of this.foes(a)) {
-      const dx = (b.x - a.x) * a.lockDir
+      let dx = (b.x - a.x) * a.lockDir
+      if (w === 60 && heavy) dx = Math.abs(dx)
       if (dx < -26 || dx > reach + 16) continue
       const lineY = oy + Math.sin(a.strikeAim) * Math.max(50, dx)
       const pad = (a.motion === 2 ? 16 : heavy ? 74 : 50) + (dive ? 40 : 0)
@@ -361,6 +484,11 @@ export class Match {
       tag = 'DALIŞ '
     }
     if (a.gear[1] === 20 && a.edge > 0) k *= 1.6
+    if (w === 65 && a.edge > 0) {
+      k *= 1.8
+      tag = 'GÖLGE '
+    }
+    if (a.gear[5] === 52 && a.lion > 0) k *= 1.25
     if (a.gear[1] === 10 && a.riposte > 0) {
       k *= 1.7
       tag = 'KARŞI '
@@ -368,9 +496,10 @@ export class Match {
     if (a.gear[1] === 22 && !a.grounded) k *= 1.25
     for (const [b, dx] of hits) {
       const behind = w === 5 && b.dir === a.lockDir
-      const near = w === 3 && dx < 62 ? 0.7 : 1
-      this.hit(a, b, a.st.damage * k * near * (behind ? 2 : 1), { heavy, kind: it.kind, feel: f, w, tag: behind ? 'ARKADAN ' : tag, at: dive ? null : lineAt.get(b) })
-      if (a.gear[1] === 12) b.slow = Math.max(b.slow, 1.1)
+      const near = (like(w) === 3 && dx < 62 ? 0.7 : 1) * (w === 62 && b.stun > 0 ? 1.35 : 1)
+      const landed = this.hit(a, b, a.st.damage * k * near * (behind ? 2 : 1), { heavy, kind: it.kind, feel: f, w, tag: behind ? 'ARKADAN ' : tag, at: dive ? null : lineAt.get(b) })
+      if (a.gear[1] === 12 || (w === 66 && landed)) b.slow = Math.max(b.slow, 1.2 * b.st.cure)
+      if (landed && it.dot && (w !== 64 || heavy)) this.afflict(a, b, it.dot)
     }
     if (hits.length) {
       a.flow = (a.flow || 0) + 1
@@ -421,7 +550,7 @@ export class Match {
     const y0 = shot ? shot.y : at,
       h = y0 == null ? -1 : (b.y - y0) / (b.size / 0.79)
     const back = twoHanded.has(b.gear[0])
-    const cover = !b.block && this.shieldUp(b) && !above && (shot ? h > 52 && h < 121 : h > 28 && h < 130 && !back) && b.dir === (back ? toward : -toward)
+    const cover = !b.block && this.shieldUp(b) && !above && (shot ? h > b.st.shield.low && h < b.st.shield.high : h > 28 && h < 130 && !back) && b.dir === (back ? toward : -toward)
     if ((b.block && b.dir === -toward && !above) || cover) {
       if (b.block && b.parry > 0) {
         b.energy = Math.min(b.st.stamina, b.energy + 30)
@@ -439,11 +568,23 @@ export class Match {
         this.sfx('parry', b)
         return false
       }
-      b.energy -= (heavy ? 44 : shot ? 13 : 17) * feel.breaks * (cover ? 1.15 : 0.75)
+      b.energy -= (heavy ? 44 : shot ? 13 : 17) * feel.breaks * (cover ? 1.15 : 0.75) * b.st.blockCost
+      b.lion = 1.5
+      if (b.gear[5] === 54 && !shot) this.afflict(b, a, ['yan', 7, 2])
       b.guarded = 0.7
       b.guardPop = 0.2
-      const wood = !!looksWood(b)
+      const wood = !!b.st.shield.wood
       if (b.energy > 0) {
+        // Teber kalkanın üstünden uzanır.
+        if (w === 61 && !b.dead) {
+          const slip = Math.round(power * 0.35 * (1 - b.st.guard))
+          b.hp -= slip
+          b.hurt = 0.12
+          a.damage += slip
+          b.last = { a, t: this.time, w }
+          this.label(b, '−' + slip, '#ffe2b0')
+          if (b.hp <= 0) this.kill(b, a, toward * 220)
+        }
         b.vx = (toward * (heavy ? 260 : 110)) / b.st.weight
         b.shoved = 0.1
         if (mine || me) this.hitStop = Math.max(this.hitStop, feel.stop * 0.5)
@@ -472,8 +613,15 @@ export class Match {
     const loss = Math.max(1, Math.round(power))
     const real = Math.min(b.hp, loss)
     b.hp -= loss
+    b.calm = 0
+    if (b.gear[1] === 24 && !shot && !a.dead && a.hp > 1) {
+      const back = Math.min(a.hp - 1, Math.round(loss * 0.25))
+      a.hp -= back
+      if (back && (mine || me)) this.label(a, '−' + back, '#ff9ad0')
+    }
     b.hurt = 0.2
     a.damage += real
+    if (mine) a.focus = b
     b.last = { a, t: this.time, w, shot, head, tag }
     ;(b.helpers ??= new Map()).set(a, this.time)
 
@@ -504,6 +652,7 @@ export class Match {
     this.mark('flash', x, y, (heavy ? 48 : 28) * (head ? 1.5 : 1), 0.1, head ? '#ffd27a' : '#fff6e2', Math.random() * 3)
     this.burst(x, y, wood ? '#b08a62' : '#ffdc91', heavy ? 13 : 8, { kind: wood ? 'chip' : 'spark', dir: toward })
     this.burst(x, y, '#d9c4a5', heavy ? 6 : 3, { kind: 'dust', dir: toward })
+    if (head && mine) this.practiceHeads = (this.practiceHeads || 0) + 1
     if (head) this.burst(x, y, '#ffb13b', 12, { dir: toward, speed: 1.3 })
     if (w === 7) this.burst(x, y, '#b98cff', 7, { kind: 'mote', dir: -toward })
     if (mine || me) {
@@ -513,7 +662,7 @@ export class Match {
     }
     if (mine) a.marker = 0.16
     if (mine || me || this.near(b)) this.label(b, (head ? 'KAFA ' : tag) + '−' + loss, me ? '#ff9586' : head || tag ? '#ffdd59' : '#fff', heavy || head || !!tag)
-    this.sfx(head ? 'headshot' : shot ? (shot.kind === 'ok' ? 'arrowhit' : 'stab') : 'impact', b, { w, heavy, wood })
+    this.sfx(head ? 'headshot' : shot ? (shot.kind === 'ok' ? 'arrowhit' : 'stab') : 'impact', b, { w: w < 0 ? 0 : like(w), heavy, wood })
     if (b.hp <= 0) this.kill(b, a, toward * (heavy || head ? 420 : 220))
     return true
   }
@@ -530,7 +679,7 @@ export class Match {
     b.streak = 0
     this.sfx('fall', b, { wood: !!looksWood(b) })
     this.burst(b.x, b.y - 70, '#d8c3a0', 10, { kind: 'dust' })
-    let verb = how ? (how.shot ? (how.head ? 'kafa' : how.shot.kind === 'ok' ? 'ok' : 'bıçak') : 'yakin') : 'dusme'
+    let verb = how?.dot ? how.dot : how ? (how.shot ? (how.head ? 'kafa' : how.shot.kind === 'ok' ? 'ok' : 'bıçak') : 'yakin') : 'dusme'
     if (!by || by === b) {
       this.feed.unshift({ who: null, whom: b, verb: 'dusme', t: 5 })
       this.feed.length = Math.min(5, this.feed.length)
@@ -549,6 +698,7 @@ export class Match {
     if (verb === 'kafa') by.heads++
     let pay = 20 + (verb === 'kafa' ? 10 : 0) + (verb === 'cukur' ? 10 : 0) + Math.min(5, bounty) * 6
     if (by.gear[2] === 15) pay *= 1.5
+    if (by.gear[1] === 25) pay *= 1.3
     by.coins += Math.round(pay)
     for (const [h, t] of b.helpers || []) if (h !== by && h.team === by.team && this.time - t < 6) h.coins += 10
     b.helpers = null
@@ -557,6 +707,7 @@ export class Match {
       by.hp = Math.min(by.max, by.hp + Math.round(by.max * heal))
       this.burst(by.x, by.y - 70, '#8ff0b0', 9, { kind: 'mote' })
     }
+    if (by.lines?.kill && this.rnd() < 0.5) this.label(by, by.lines.kill[Math.floor(this.rnd() * by.lines.kill.length)], '#ffe2a0', false, -60)
     this.feed.unshift({ who: by, whom: b, verb, t: 5 })
     this.feed.length = Math.min(5, this.feed.length)
     const revenge = by.revenge === b
@@ -569,6 +720,7 @@ export class Match {
     } else if (by.streak === 4) this.say('seri', { who: by })
     if (by.multi >= 2 || by.streak >= 4) this.sfx('crowd', null, { vol: Math.min(1, 0.35 + by.multi * 0.18) })
     const now = this.leader()
+    if (this.practice) return
     if (team.score >= this.target || this.sudden) return this.finish(team, b)
     if (team.score === this.target - 1) this.say('macsayisi', { team })
     else if (now && now !== before && this.time > 15) this.say('lider', { team: now })
@@ -603,7 +755,9 @@ export class Match {
     if (this.phase === 'play') {
       this.time += dt
       this.runes(dt)
-      if (this.time >= this.limit && !this.sudden) {
+      this.machinery(dt)
+      this.burning(dt)
+      if (this.time >= this.limit && !this.sudden && !this.practice) {
         const lead = this.leader()
         if (lead) this.finish(lead)
         else {
@@ -637,7 +791,7 @@ export class Match {
         a.reload -= dt
         if (a.reload <= 0) {
           a.ammo++
-          if (a.ammo < items[a.gear[4]].ammo) a.reload = items[a.gear[4]].reload
+          if (a.ammo < a.st.ammo) a.reload = items[a.gear[4]].reload
         }
       }
       const swinging = a.swing > 0
@@ -647,14 +801,14 @@ export class Match {
         if (!a.whooshed && p > 0.34) {
           a.whooshed = true
           a.vx += a.lockDir * (a.powerStrike ? 330 : 140)
-          this.sfx('swing', a, { w: a.gear[0], heavy: a.powerStrike })
+          this.sfx('swing', a, { w: like(a.gear[0]), heavy: a.powerStrike })
         }
         if (a.contact > 0) {
           a.contact -= dt
           if (a.contact <= 0) this.resolve(a)
         }
       }
-      a.energy = clamp(a.energy + dt * (a.wind > 0 ? 60 : a.block ? 3 : a.guarded > 0 || a.swing > 0 || a.draw > 0 ? 12 : 30), 0, a.st.stamina)
+      a.energy = clamp(a.energy + dt * a.st.regen * (a.wind > 0 ? 60 : a.block ? 3 : a.guarded > 0 || a.swing > 0 || a.draw > 0 ? 12 : 30), 0, a.st.stamina)
       const cmd = this.phase === 'end' ? {} : a.human && input ? input(a) : think(this, a, dt)
       this.control(a, cmd, dt)
       if (inPit(this.arena, a.x, a.y) || a.y > 1300) {
@@ -739,7 +893,7 @@ export class Match {
           }
           if (d < 50 && !p.a.dead) {
             p.life = 0
-            p.a.ammo = 1
+            p.a.ammo = Math.min(p.a.st.ammo, p.a.ammo + 1)
             p.a.reload = 0
             continue
           }
@@ -752,6 +906,7 @@ export class Match {
       if (p.trail.length > 18) p.trail.splice(0, 2)
       this.pierceTest(p)
       if (p.life <= 0) continue
+      if (p.item === 44 && Math.random() < 0.5) this.sparks.push({ kind: 'mote', x: p.x, y: p.y, vx: 0, vy: -30, size: 1.4, l: 0.3, full: 0.3, r: 0, color: '#ff9a3c' })
       const wall = p.item !== 42 && blocked(this.arena, p.px, p.py, p.x, p.y)
       if (wall) {
         // Duvarın yüzeyini bul ki ok havada değil taşta dursun.
@@ -764,6 +919,10 @@ export class Match {
         }
         const x = p.px + (p.x - p.px) * hi,
           y = p.py + (p.y - p.py) * hi
+        if (p.item === 44) {
+          this.ignite(p, x, y)
+          continue
+        }
         this.stuck.push({ x, y, r: Math.atan2(p.vy, p.vx), l: 6, item: p.item, bow: p.bow })
         if (this.stuck.length > 26) this.stuck.shift()
         this.burst(x, y, '#cbb490', 5, { kind: 'dust' })
@@ -778,6 +937,16 @@ export class Match {
       }
     }
     this.shots = this.shots.filter((p) => p.life > 0)
+  }
+  ignite(p, x, y) {
+    p.life = 0
+    let floor = 1e4
+    for (const [sx, sy, sw] of [...this.arena.solids, ...this.arena.ledges]) if (sy >= y - 14 && x > sx - 6 && x < sx + sw + 6) floor = Math.min(floor, sy)
+    if (floor < y + 260) this.pools.push({ a: p.a, x, y: floor, r: 86, t: 4 })
+    this.burst(x, y, '#ff8a2c', 18, { kind: 'mote' })
+    this.burst(x, y, '#ffd05a', 10)
+    this.mark('ring', x, y, 90, 0.3, '#ffb15c')
+    this.sfx('lava', { x, y })
   }
   pierceTest(p) {
     const n = Math.max(1, Math.ceil(Math.hypot(p.x - p.px, p.y - p.py) / 14))
@@ -800,6 +969,8 @@ export class Match {
           heavy: axe, kind: p.item ? items[p.item].kind : 'delici', shot: at, head: head && p.kind === 'ok' && p.power > 0.5,
           feel: axe ? { stop: 0.07, kb: 260, stagger: 0.3, stun: 0.5, breaks: 1, shake: 6 } : { stop: 0.035, kb: 150, stagger: 0.14, stun: 0.25, breaks: 0.8, shake: 4 },
         })
+        if (done && p.dot) this.afflict(p.a, b, p.dot)
+        if (p.item === 44) return this.ignite(p, x, b.y - 4)
         if (done && p.kind === 'ok' && !b.dead) (b.arrows ??= []).push({ h: h - 4, r: Math.atan2(p.vy, Math.abs(p.vx)), side: Math.sign(p.vx) * b.dir, l: 4 })
         if (done && p.pierce-- > 0) {
           if (p.kind === 'ok') p.damage *= 0.8
@@ -828,6 +999,6 @@ export class Match {
     for (const a of this.fighters) if (a.arrows) a.arrows = a.dead && a.dead < 0.4 ? null : a.arrows.filter((p) => (p.l -= dt) > 0)
   }
 }
-const timers = ['cd', 'gearCd', 'swapCd', 'throwing', 'slow', 'drop', 'parry', 'inv', 'dash', 'dashCd', 'hurt', 'landing', 'stun', 'edge', 'riposte', 'buffer', 'shoved', 'grace', 'jumpBuf', 'chainTime', 'multiTime', 'staggerTime', 'rage', 'wind', 'marker', 'loosed', 'wound', 'shieldDown', 'guarded', 'guardPop']
+const timers = ['cd', 'gearCd', 'swapCd', 'throwing', 'slow', 'drop', 'parry', 'inv', 'dash', 'dashCd', 'hurt', 'landing', 'stun', 'edge', 'riposte', 'buffer', 'shoved', 'grace', 'jumpBuf', 'chainTime', 'multiTime', 'staggerTime', 'rage', 'wind', 'marker', 'loosed', 'wound', 'shieldDown', 'guarded', 'guardPop', 'lion']
 const looksWood = (a) => items[a.gear[1]].cls === 'hafif' || a.gear[1] === 12
 export { boost }

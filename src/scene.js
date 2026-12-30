@@ -102,7 +102,7 @@ export class Scene {
     this.tiles = new Map()
     this.lamps = this.findLamps()
     this.sky = this.makeSky()
-    this.mid = this.theme === 4 ? null : this.makeMid()
+    this.mid = this.theme === 4 || this.arena.sky != null ? null : this.makeMid()
     this.front = this.makeFront()
     this.air = [...Array(46)].map(() => ({ x: Math.random() * 1500, y: Math.random() * 800, z: 0.5 + Math.random() * 1.1, s: Math.random() * 9 }))
   }
@@ -114,15 +114,27 @@ export class Scene {
   makeSky() {
     const el = surface(1500, 844),
       c = el.getContext('2d')
-    c.drawImage(images[this.theme + 1], 0, 0, 1500, 844)
+    const im = images[this.arena.sky ?? this.theme + 1]
+    c.drawImage(im, 0, 0, 1500, 844)
+    if (this.arena.dusk) {
+      // Aynı manzaranın başka bir saati: ışık yukarıdan aşağı renk değiştirir.
+      const [up, low] = this.arena.dusk,
+        d = c.createLinearGradient(0, 0, 0, 844)
+      d.addColorStop(0, up)
+      d.addColorStop(1, low)
+      c.globalCompositeOperation = 'multiply'
+      c.fillStyle = d
+      c.fillRect(0, 0, 1500, 844)
+      c.globalCompositeOperation = 'source-over'
+    }
     const soft = blur(el, 1.6),
       s = soft.getContext('2d')
     const g = s.createLinearGradient(0, 0, 0, 844),
       p = palette[this.theme]
     if ('filter' in s) s.filter = 'none'
     g.addColorStop(0, 'rgba(10,14,26,.16)')
-    g.addColorStop(0.55, p.haze + '30')
-    g.addColorStop(1, p.haze + '88')
+    g.addColorStop(0.55, (this.arena.dusk?.[1] || p.haze) + '30')
+    g.addColorStop(1, (this.arena.dusk?.[1] || p.haze) + '88')
     s.fillStyle = g
     s.fillRect(0, 0, 1500, 844)
     return soft
@@ -383,13 +395,13 @@ export class Scene {
     let mx = -(((x * 0.5 * z) % mw) + mw) % mw
     const my = 360 - (y - 575) * 0.5 * z - 520 * k
     // Hisar ve Tutulma manzarasının kendi derinliği yeterli; orada katman kısık ya da kapalı.
-    const show = [0.24, 0.85, 0.55, 1, 0][this.theme]
+    const show = this.mid ? [0.24, 0.85, 0.55, 1, 0][this.theme] * (this.arena.dusk ? 0.5 : 1) : 0
     c.globalAlpha = show
     for (; show && mx < W; mx += mw) c.drawImage(this.mid, mx, my, mw, 1000 * k)
     c.globalAlpha = 1
     const g = c.createLinearGradient(0, 260, 0, 720)
     g.addColorStop(0, p.haze + '00')
-    g.addColorStop(1, p.haze + '55')
+    g.addColorStop(1, (this.arena.dusk?.[1] || p.haze) + '55')
     c.fillStyle = g
     c.fillRect(0, 0, W, 720)
     // Arka planı bir tık geri it ki savaşanlar öne çıksın.
@@ -442,6 +454,93 @@ export class Scene {
     c.restore()
     for (const [lx, ly] of this.lamps) if (lx > l - 40 && lx < r + 40) lantern(c, lx, ly, t, this.theme)
   }
+  // Hareketli parçalar her karede çizilir; görselleri bir kez hazırlanır.
+  slab(w) {
+    this.slabs ??= new Map()
+    if (!this.slabs.has(w)) {
+      const el = surface((w + 14) * TEX, 74 * TEX),
+        c = el.getContext('2d')
+      c.scale(TEX, TEX)
+      cornice(c, this.theme, 0, 6, w + 12, 60)
+      this.slabs.set(w, el)
+    }
+    return this.slabs.get(w)
+  }
+  moving(c, m, t) {
+    const b = m.base,
+      n = b.ledges.length
+    ;(b.movers || []).forEach((q, i) => {
+      const [x, y, w] = m.arena.ledges[n + i]
+      if (q.dy) {
+        const top = Math.min(q.box[1], q.box[1] + q.dy) - 210
+        for (const px of [x + 14, x + w - 14]) chain(c, px, top, y - top, '#1a1416', 7)
+        c.fillStyle = '#221a1c'
+        c.fillRect(x - 6, top - 10, w + 12, 12)
+      } else {
+        c.fillStyle = '#2a2023'
+        c.fillRect(Math.min(q.box[0], q.box[0] + q.dx), y - 262, w + Math.abs(q.dx), 7)
+        for (const px of [x + 16, x + w - 16]) chain(c, px, y - 256, 258, '#1a1416', 6)
+      }
+      c.drawImage(this.slab(w), x - 6, y - 6, w + 14, 74)
+    })
+    ;(b.crumbs || []).forEach((q, i) => {
+      const s = m.cracks?.[i],
+        [x, y, w] = q
+      if (s?.gone > 0) {
+        if (s.gone < 1) {
+          c.globalAlpha = 0.3 + 0.2 * Math.sin(t * 20)
+          c.drawImage(this.slab(w), x - 6, y - 6, w + 14, 74)
+          c.globalAlpha = 1
+        }
+        return
+      }
+      const worn = Math.min(1, (s?.worn || 0) / 0.75),
+        j = worn ? Math.sin(t * 70) * 3 * worn : 0
+      c.drawImage(this.slab(w), x - 6 + j, y - 6 + worn * 5, w + 14, 74)
+      c.strokeStyle = '#120a0a'
+      c.lineWidth = 2 + worn * 2
+      for (const k of [0.27, 0.55, 0.78]) {
+        c.beginPath()
+        c.moveTo(x + w * k + j, y)
+        c.lineTo(x + w * k + 7 + j, y + 9)
+        c.lineTo(x + w * k - 3 + j, y + 19)
+        c.lineTo(x + w * k + 5 + j, y + 30 + worn * 12)
+        c.stroke()
+      }
+    })
+    for (const [x, y, w, h] of b.gates || []) {
+      const drop = m.gateShut ? 1 : m.gateWarn ? 0.16 + 0.03 * Math.sin(t * 40) : 0.1
+      c.save()
+      c.beginPath()
+      c.rect(x - 8, y - 4, w + 16, h + 4)
+      c.clip()
+      const bottom = y + h * drop
+      for (let i = 0; i < 3; i++) {
+        const bx = x + 3 + i * (w - 8) * 0.5
+        c.fillStyle = '#15100f'
+        c.fillRect(bx - 1, y - 200, 9, bottom - y + 190)
+        c.fillStyle = '#7d706a'
+        c.fillRect(bx + 1, y - 200, 2.5, bottom - y + 188)
+        c.fillStyle = '#a79b92'
+        c.beginPath()
+        c.moveTo(bx - 1, bottom - 12)
+        c.lineTo(bx + 8, bottom - 12)
+        c.lineTo(bx + 3.5, bottom)
+        c.fill()
+      }
+      for (let yy = bottom - 34; yy > y - 20; yy -= 34) {
+        c.fillStyle = '#15100f'
+        c.fillRect(x - 4, yy, w + 8, 9)
+        c.fillStyle = '#6a5d57'
+        c.fillRect(x - 4, yy + 1, w + 8, 2)
+      }
+      c.restore()
+      if (m.gateWarn && !m.gateShut) {
+        c.fillStyle = `rgba(255,90,60,${0.35 + 0.3 * Math.sin(t * 16)})`
+        c.fillRect(x - 6, y + h - 5, w + 12, 5)
+      }
+    }
+  }
   pitBack(c, l, r, t) {
     if (this.theme !== 1) return
     for (const [x, w] of this.arena.pits) {
@@ -474,6 +573,10 @@ export class Scene {
         c.fillStyle = g
         c.fillRect(0, top, W, 720 - top)
       }
+    }
+    if (this.arena.night) {
+      c.fillStyle = `rgba(16,24,74,${this.arena.night})`
+      c.fillRect(0, 0, W, 720)
     }
     // Havadaki toz, köz, kar ya da yaprak: derinliğe göre farklı hızda kayar.
     for (const q of this.air) {

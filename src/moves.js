@@ -1,5 +1,8 @@
 // 0 tepeden, 1 aşağıdan, 2 saplama, 3 iki elli indirme, 4 biçme
-export function motionFor(w, chain, heavy) {
+import { like } from './items.js'
+export function motionFor(id, chain, heavy) {
+  if (id === 61 && !heavy) return chain % 2 ? 4 : 0
+  const w = like(id)
   if (w === 3) return 2
   if (w === 5) return heavy ? 2 : [2, 1, 2][chain % 3]
   if (w === 7) return heavy || chain % 2 ? 4 : 1

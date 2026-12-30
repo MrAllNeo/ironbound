@@ -21,7 +21,8 @@ export function step(arena, b, want, dt, { down = false, grip = 1 } = {}) {
     }
   b.x = x
   let y = feet + b.vy * dt,
-    land = false
+    land = false,
+    stand = null
   for (const [sx, sy, sw, sh] of arena.solids)
     if (x + HW - 1 > sx && x - HW + 1 < sx + sw && y > sy && y - TALL < sy + sh) {
       if (b.vy >= 0 && feet <= sy + 3) {
@@ -33,12 +34,16 @@ export function step(arena, b, want, dt, { down = false, grip = 1 } = {}) {
       }
     }
   if (b.vy >= 0 && !(b.drop > 0))
-    for (const [lx, ly, lw] of arena.ledges)
+    for (const l of arena.ledges) {
+      const [lx, ly, lw] = l
       if (x + HW * 0.6 > lx && x - HW * 0.6 < lx + lw && feet <= ly + 2 && y >= ly && (!land || ly < y)) {
         y = ly
         land = true
+        stand = l
       }
+    }
   b.y = y
+  b.on = stand
   const speed = b.vy
   b.grounded = land
   if (land) {

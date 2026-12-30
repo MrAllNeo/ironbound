@@ -4,9 +4,10 @@ import { arenas } from '../src/arenas.js'
 import { navigation, route } from '../src/nav.js'
 import { Match } from '../src/game.js'
 import { items, catalog, starters, fighterStats } from '../src/items.js'
-import { cup, roster, prize, openTier } from '../src/cup.js'
+import { cup, roster, prize, openTier, trophyOf, rivalLine, practice } from '../src/cup.js'
+import { champions, mates } from '../src/story.js'
 const rng = (s) => () => (s = (Math.imul(1664525, s) + 1013904223) >>> 0) / 4294967296
-const base = [0, 9, 13, 17, 40]
+const base = [0, 9, 13, 17, 40, 50]
 const play = (o, sec = 320) => {
   const m = new Match(o)
   for (let i = 0; i < 90 * sec && m.phase !== 'end'; i++) {
@@ -30,15 +31,15 @@ const steps = (m, sec, f) => {
 }
 test('En yavaş ve en hızlı zırhla her platforma gidilir ve dönülür', () => {
   for (const arena of arenas)
-    for (const [speed, air] of [[224, 0], [352, 1]]) {
-      const n = navigation(arena, speed, air)
+    for (const [speed, air, shut] of [[200, 0, false], [352, 1, false], [200, 0, true]]) {
+      const n = navigation(arena, speed, air, shut)
       assert(n.list.length > 18)
       for (const s of n.list) for (const g of n.list) assert(route(n, s.id, (s.a + s.b) / 2, g.id, g.a), arena.name)
     }
 })
 test('Her arena ve format biter; hedefe ulaşan takım kazanır', () => {
-  const formats = [[1, 1], [1, 1, 1], [1, 2, 2], [1, 2, 2, 1], [3, 3]]
-  for (let arena = 0; arena < 5; arena++) {
+  const formats = [[1, 1], [1, 1, 1], [1, 2, 2], [1, 2, 2, 1], [3, 3], [2, 2], [1, 1, 1], [3, 3]]
+  for (let arena = 0; arena < 8; arena++) {
     const format = formats[arena]
     const m = play({ arena, format, target: 6, roster: crew(format.reduce((a, b) => a + b)), rnd: rng(arena + 11) })
     assert.equal(m.phase, 'end')
@@ -97,12 +98,12 @@ test('Zırh ve silah türleri istatistiği gerçekten değiştirir', () => {
   assert(fighterStats([0, 11, 13, 17, 40]).hp > fighterStats([0, 20, 13, 17, 40]).hp + 12)
   assert(items[20].speed / items[11].speed > 1.5)
   assert(fighterStats(base, { 0: 3 }).damage > fighterStats(base).damage * 1.2)
-  assert.equal(catalog.length, 28)
+  assert.equal(catalog.length, 52)
   for (const id of starters) assert.equal(items[id].price, 0)
-  for (const id of catalog) assert(items[id].perk && (starters.includes(id) || items[id].price > 0))
+  for (const id of catalog) assert(items[id].perk && (starters.includes(id) || items[id].price > 0 || items[id].trophy != null))
 })
-test('Turnuva: 20 maç, geçerli kadrolar, artan zorluk', () => {
-  assert.equal(cup.length, 20)
+test('Turnuva: 32 maç, geçerli kadrolar, artan zorluk', () => {
+  assert.equal(cup.length, 32)
   const me = { name: 'Sen', human: true, face: 0, gear: base, skill: 1 }
   cup.forEach((g, i) => {
     const r = roster(me, g)
@@ -130,8 +131,8 @@ test('Kalkan yalnız bakılan yönde ve kendi boyu kadar otomatik korur', () => 
   assert(arrow(85, { dir: 1 }) > 0) // arkası dönük
   assert(arrow(85, { bow: true }) > 0) // yay elinde
   assert(arrow(85, { energy: 0 }) > 0) // enerji bitti
-  assert(arrow(85, { gear: [2, 9, 13, 17, 40] }) > 0) // iki elli: önü açık
-  assert.equal(arrow(85, { gear: [2, 9, 13, 17, 40], dir: 1 }), 0) // iki elli: sırtı kapalı
+  assert(arrow(85, { gear: [2, 9, 13, 17, 40, 50] }) > 0) // iki elli: önü açık
+  assert.equal(arrow(85, { gear: [2, 9, 13, 17, 40, 50], dir: 1 }), 0) // iki elli: sırtı kapalı
   const { m, a, b } = duel()
   steps(m, 0.5, (q, t) => q === a && { aimX: b.x, aimY: 1000, attackHit: t === 0 })
   assert.equal(b.hp, b.max)
@@ -140,7 +141,7 @@ test('Kalkan yalnız bakılan yönde ve kendi boyu kadar otomatik korur', () => 
 test('Rakip, oyuncunun ekranında görünmeden ok ya da bıçak atmaz', () => {
   let total = 0
   for (let seed = 1; seed < 7; seed++) {
-    const archer = { name: 'okçu', face: 1, gear: [0, 9, 13, 18, 40], skill: 1, taste: 1 }
+    const archer = { name: 'okçu', face: 1, gear: [0, 9, 13, 18, 40, 50], skill: 1, taste: 1 }
     const m = new Match({ arena: seed % 5, format: [1, 1], target: 99, roster: [{ name: 'ben', face: 0, gear: base, human: true }, archer], rnd: rng(seed * 13) })
     const [me, foe] = m.fighters
     let shots = 0,
@@ -160,4 +161,69 @@ test('Rakip, oyuncunun ekranında görünmeden ok ya da bıçak atmaz', () => {
     total += shots
   }
   assert(total > 15, 'okçu yaklaşıp atmalı: ' + total)
+})
+
+test('Her şampiyonun hikâyesi, huyu ve ganimeti var', () => {
+  assert.equal(champions.length, 8)
+  champions.forEach((c, act) => {
+    for (const k of ['bio', 'intro', 'win', 'lose']) assert(c[k], c.name + ' ' + k)
+    assert.equal(c.gear.length, 6)
+    assert(items[trophyOf(act)], c.name)
+    assert.equal(cup[act * 4 + 3].champion, c)
+  })
+  assert.notEqual(rivalLine([]), rivalLine([true]))
+  assert.notEqual(rivalLine([true]), rivalLine([false]))
+})
+test('Yoldaş emri dinler: tepeyi tut ve yanımda kal', () => {
+  const me = { name: 'ben', human: true, face: 0, gear: base }
+  const go = (order, spot) => {
+    const g = { arena: 0, format: [2, 1], target: 50, skill: 0.1, tier: 1 }
+    const m = new Match({ ...g, roster: roster(me, g, 0, rng(4), [{ ...mates[1], wins: 0 }]), rnd: rng(8) })
+    m.phase = 'play'
+    const [a, b, foe] = m.fighters
+    m.order = order
+    let near = 0,
+      n = 0
+    for (let i = 0; i < 90 * 26; i++) {
+      Object.assign(foe, { x: 150, y: 900, vx: 0, hp: foe.max, stun: 1 })
+      Object.assign(a, { hp: a.max, inv: 1 })
+      m.rune.next = 99
+      m.tick(1 / 90, () => ({}))
+      if (i > 90 * 12) {
+        n++
+        const t = spot(m, a)
+        near += Math.hypot(b.x - t[0], b.y - t[1]) < 240
+      }
+    }
+    return near / n
+  }
+  assert(go(3, (m) => m.arena.rune) > 0.8, 'tepe')
+  assert(go(1, (m, a) => [a.x, a.y]) > 0.8, 'yanında')
+})
+test('Zehir işler ve öldürmesi atana yazılır; alıştırma hedefi vurmaz', () => {
+  const { m, a, b } = duel()
+  m.afflict(a, b, ['zehir', 10, 4])
+  steps(m, 4.5, () => {})
+  assert(b.max - b.hp >= 30 && b.max - b.hp <= 45, String(b.max - b.hp))
+  b.hp = 3
+  m.afflict(a, b, ['yan', 10, 2])
+  steps(m, 1, () => {})
+  assert.equal(m.teams[0].score, 1)
+  const t = new Match({ ...practice, roster: practice.roster({ name: 'ben', human: true, face: 0, gear: base }), rnd: rng(2) })
+  t.phase = 'play'
+  for (let i = 0; i < 90 * 30; i++) t.tick(1 / 90, () => ({}))
+  assert.equal(t.player.hp, t.player.max)
+  assert.equal(t.phase, 'play')
+})
+test('Kapı kapanınca kimse içinde kalmaz, çöken zemin geri gelir', () => {
+  const m = play({ arena: 7, format: [3, 3], target: 99, limit: 60, roster: crew(6), rnd: rng(21) }, 45)
+  for (const a of m.fighters) for (const [x, y, w, h] of m.gateShut ? m.base.gates : []) assert(!(a.x > x && a.x < x + w && a.y > y + 5 && a.y <= y + h))
+  const c = new Match({ arena: 6, format: [1, 1], target: 9, roster: crew(2).map((q) => ({ ...q, human: true })), rnd: rng(2) })
+  c.phase = 'play'
+  const [x, y, w] = c.base.crumbs[0]
+  Object.assign(c.fighters[0], { x: x + w / 2, y, grounded: true })
+  steps(c, 1.4, () => {})
+  assert(c.fighters[0].y > y + 40)
+  steps(c, 5.5, () => {})
+  assert.equal(c.arena.ledges[c.base.ledges.length][1], y)
 })
