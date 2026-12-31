@@ -5,7 +5,7 @@ const P = balance.physics;
 /** Bir adımda çıkılabilen basamak, tavana değen boy, duvara değen boy, gövdenin yarı genişliği. */
 export const STEP = 22, TALL = 184, WALL = 150, HALF = 14;
 export type Kind = 'ground' | 'mass' | 'plank';
-export interface Surface { i: number; id: string; kind: Kind; look: string; xs: number[]; ys: number[]; ux: number[]; uy: number[]; x0: number; x1: number; off: boolean }
+export interface Surface { i: number; id: string; kind: Kind; look: string; xs: number[]; ys: number[]; ux: number[]; uy: number[]; x0: number; x1: number }
 export interface Body { x: number; y: number; vx: number; vy: number; grounded: boolean; on: Surface | null; drop: number }
 
 const at = (xs: number[], ys: number[], x: number) => {
@@ -21,11 +21,9 @@ const at = (xs: number[], ys: number[], x: number) => {
  */
 export class Terrain {
   readonly list: Surface[] = []; readonly ground: Surface; readonly solids: Surface[]; readonly width: number;
-  /** Çöken kalaslar değiştikçe artar: yol haritası kendini yeniler. */
-  version = 0;
   constructor(a: Pick<Arena, 'width' | 'ground' | 'masses' | 'platforms'>) {
     this.width = a.width;
-    const add = (id: string, kind: Kind, look: string, top: number[][], under: number[][] = []) => { const s: Surface = { i: this.list.length, id, kind, look, xs: top.map((p) => p[0]), ys: top.map((p) => p[1]), ux: under.map((p) => p[0]), uy: under.map((p) => p[1]), x0: top[0][0], x1: top[top.length - 1][0], off: false }; this.list.push(s); return s; };
+    const add = (id: string, kind: Kind, look: string, top: number[][], under: number[][] = []) => { const s: Surface = { i: this.list.length, id, kind, look, xs: top.map((p) => p[0]), ys: top.map((p) => p[1]), ux: under.map((p) => p[0]), uy: under.map((p) => p[1]), x0: top[0][0], x1: top[top.length - 1][0] }; this.list.push(s); return s; };
     this.ground = add('ground', 'ground', '', a.ground);
     for (const m of a.masses) add(m.id, 'mass', m.look, m.top, m.under);
     for (const p of a.platforms) add(p.id, 'plank', p.look, [[p.x, p.y], [p.x + p.w, p.y2 ?? p.y]]);
@@ -38,7 +36,7 @@ export class Terrain {
   /** (x, y) noktasının altındaki ilk zemin. */
   floorUnder(x: number, y: number, planks = true) {
     let best = this.h(this.ground, clamp(x, 0, this.width));
-    for (const s of this.list) { if (s.off || (s.kind === 'plank' && !planks)) continue; const h = this.h(s, x); if (h >= y && h < best) best = h; }
+    for (const s of this.list) { if (s.kind === 'plank' && !planks) continue; const h = this.h(s, x); if (h >= y && h < best) best = h; }
     return best;
   }
   /** O noktada boyuyla durulabilir mi, yoksa duvarın içinde mi kalır? */
@@ -62,7 +60,7 @@ export class Terrain {
   /** Uçan bir şeyin bu adımda saplandığı yer. */
   pierce(px: number, py: number, x: number, y: number): { x: number; y: number } | null {
     if (this.inside(x, y)) { let a = 0, b = 1; for (let k = 0; k < 6; k++) { const m = (a + b) / 2; if (this.inside(px + (x - px) * m, py + (y - py) * m)) b = m; else a = m; } return { x: px + (x - px) * b, y: py + (y - py) * b }; }
-    if (y > py) for (const s of this.list) if (s.kind === 'plank' && !s.off && x > s.x0 && x < s.x1) { const h = this.h(s, x); if (py <= this.h(s, clamp(px, s.x0, s.x1)) && y >= h) return { x, y: h }; }
+    if (y > py) for (const s of this.list) if (s.kind === 'plank' && x > s.x0 && x < s.x1) { const h = this.h(s, x); if (py <= this.h(s, clamp(px, s.x0, s.x1)) && y >= h) return { x, y: h }; }
     return null;
   }
 
@@ -76,10 +74,10 @@ export class Terrain {
     }
     b.x = nx;
     if (b.grounded) {
-      const s = b.on; let hy = s && !s.off && !(b.drop > 0 && s.kind === 'plank') ? this.h(s, nx) : NaN, on = s;
+      const s = b.on; let hy = s && !(b.drop > 0 && s.kind === 'plank') ? this.h(s, nx) : NaN, on = s;
       if (!(Math.abs(hy - b.y) <= STEP)) { hy = NaN; on = null; }
       for (const q of this.list) {
-        if (q === s || q.off || (q.kind === 'plank' && (on || b.drop > 0))) continue; const h = this.h(q, nx);
+        if (q === s || (q.kind === 'plank' && (on || b.drop > 0))) continue; const h = this.h(q, nx);
         if (Math.abs(h - b.y) <= STEP && (!on || h < hy - 0.01)) { hy = h; on = q; }
       }
       if (on) { b.y = hy; b.on = on; b.vy = 0; return -1; }
@@ -89,7 +87,7 @@ export class Terrain {
     if (b.vy < 0) { for (const s of this.solids) if (s.kind === 'mass' && nx > s.x0 && nx < s.x1) { const c = this.bottom(s, nx); if (oy - TALL >= c - 2 && ny - TALL < c) { ny = c + TALL; b.vy = 0; } } b.y = ny; if (!(ny > this.h(this.ground, nx))) return -1; }
     let best = Infinity, on: Surface | null = null;
     for (const s of this.list) {
-      if (s.off || (s.kind === 'plank' && b.drop > 0)) continue; const h = this.h(s, nx); if (!(ny >= h) || h >= best) continue;
+      if (s.kind === 'plank' && b.drop > 0) continue; const h = this.h(s, nx); if (!(ny >= h) || h >= best) continue;
       const from = this.h(s, clamp(ox, s.x0, s.x1)); if (s.kind === 'ground' || oy <= Math.max(from, h) + 1.5 || (s.kind === 'mass' && ny < this.bottom(s, nx) && oy < h + STEP + 4)) { best = h; on = s; }
     }
     b.y = ny; if (!on) return -1;

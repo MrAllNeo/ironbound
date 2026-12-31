@@ -1,6 +1,6 @@
-import { arenaOf, armorOf, bows, faces, meleeOf, thrownOf, type Slot, type Team } from '../../data';
+import { arenaOf, armorOf, bows, faces, type Slot, type Team } from '../../data';
 import { LIMB_TIP, weaponParts } from './weaponArt';
-import { armorParts, hairShown, shieldPart, type Part } from './fighterArt';
+import { armorParts, hairShown, type Part } from './fighterArt';
 import { arenaLayers } from './arenaArt';
 import { Pen } from './Pen';
 
@@ -26,16 +26,21 @@ export function drawPanel(cv: HTMLCanvasElement, arena: string, chars: [string, 
 }
 export function drawFace(cv: HTMLCanvasElement, face: string, armor: string, css: number) { const S = css * Math.min(3, devicePixelRatio || 1); cv.width = cv.height = S; drawBust(cv.getContext('2d')!, face, armor, 'blue', S * 0.5, S * 0.86, S / 60); }
 
-/** Menü ikonları da oyundaki çizimin kendisidir. */
-export function drawIcon(cv: HTMLCanvasElement, slot: Slot | 'boost', id: string, css: number) {
-  const S = css * Math.min(3, devicePixelRatio || 1); cv.width = cv.height = S; const c = cv.getContext('2d')!, p = new Pen(c); c.translate(S / 2, S / 2);
-  if (slot === 'boost') { const k = S / 44; c.scale(k, k); BOOST[id](p); return; }
+const icons = new Map<string, HTMLCanvasElement>();
+type Job = [cv: HTMLCanvasElement, slot: Slot, id: string, S: number]; const jobs: Job[] = [];
+/** Menü ikonları da oyundaki çizimin kendisidir. Her ikon bir kez çizilip saklanır; ilk çizimler karelere bölünür ki ekran takılmasın. */
+export function drawIcon(cv: HTMLCanvasElement, slot: Slot, id: string, css: number) {
+  const S = Math.round(css * Math.min(3, devicePixelRatio || 1)); cv.width = cv.height = S; cv.dataset.now = `${id}:${S}`;
+  if (icons.has(`${id}:${S}`)) return stamp([cv, slot, id, S]); if (jobs.push([cv, slot, id, S]) === 1) requestAnimationFrame(work);
+}
+function stamp([cv, slot, id, S]: Job) {
+  const key = `${id}:${S}`; let k = icons.get(key); if (!k) { k = document.createElement('canvas'); paintIcon(k, slot, id, S); icons.set(key, k); }
+  if (cv.dataset.now === key) { cv.width = S; cv.getContext('2d')!.drawImage(k, 0, 0); }
+}
+function work() { const end = performance.now() + 5; do stamp(jobs[0]), jobs.shift(); while (jobs.length && performance.now() < end); if (jobs.length) requestAnimationFrame(work); }
+function paintIcon(cv: HTMLCanvasElement, slot: Slot, id: string, S: number) {
+  cv.width = cv.height = S; const c = cv.getContext('2d')!, p = new Pen(c); c.translate(S / 2, S / 2);
   if (slot === 'armor') { const A = armorOf(id), P = armorParts(A, 'blue', faces.foe0), k = S / 76; c.scale(k, k); c.translate(-2, 26); const q = (n: string, x: number, y: number) => { c.save(); c.translate(x, y); P[n].draw(p); c.restore(); }; q('skirtB', 0, 0); q('skirtF', 0, 0); q('torso', 0, 0); q('collar', 0, -56); q('pauldron', -8, -48); return; }
   if (slot === 'bow') { const b = bows.find((x) => x.id === id)!, t = LIMB_TIP[b.art.t], limb = weaponParts[`${id}Limb`], k = S / 122; c.rotate(-0.7); c.scale(k, k); c.translate(7, 0); limb.draw(p); c.save(); c.scale(1, -1); limb.draw(p); c.restore(); weaponParts.bowGrip.draw(p); p.line(`M${t.x},${t.y} L${t.x},${-t.y}`, 1.4, '#6b5a44'); return; }
-  const part: Part = weaponParts[slot === 'melee' ? meleeOf(id).id : thrownOf(id).id], [l, t, w, h] = part.box, long = slot === 'melee', k = (S * (long ? 1.16 : 0.9)) / Math.max(w, h); if (long) c.rotate(-Math.PI / 4); c.scale(k, k); c.translate(-(l + w / 2), -(t + h / 2)); part.draw(p);
+  const part: Part = weaponParts[id], [l, t, w, h] = part.box, k = (S * 1.16) / Math.max(w, h); c.rotate(-Math.PI / 4); c.scale(k, k); c.translate(-(l + w / 2), -(t + h / 2)); part.draw(p);
 }
-const BOOST: Record<string, (p: Pen) => void> = {
-  armorUp: (p) => { const A = armorOf('mail'), q = shieldPart({ ...A.shield, kind: 'heater', h: 34, w: 28, pattern: 'pale' }, 'blue', A.look); q.draw(p); p.shape('M9,3 h5 v-5 h5 v5 h5 v5 h-5 v5 h-5 v-5 h-5Z', '#e9f0f4', { sh: 0, hi: 0, line: 1.6 }); },
-  hitUp: (p) => { p.shape('M-15,12 L-15,2 L15,-6 L15,5Z', '#a9b0b6', { sh: 3 }); p.shape('M-15,2 L-10,-5 L19,-12 L15,-6Z', '#c9d0d4', { sh: 1 }); p.line('M-4,-15 l3,5 M4,-18 l1,6 M12,-19 l-2,6', 1.8, '#c1974a'); },
-  damageUp: (p) => { p.shape('M-5,-16 L5,-16 L5,-7 C14,-2 15,14 7,17 L-7,17 C-15,14 -14,-2 -5,-7Z', '#e9e2cc', { sh: 2 }); p.shape('M-9.600,2 L9.600,2 C12,9 10,14 6,15 L-6,15 C-10,14 -12,9 -9.600,2Z', '#c4442f', { sh: 3, line: 1 }); p.shape('M-6,-20 h12 v5 h-12Z', '#8d5c35', { sh: 1 }); },
-};

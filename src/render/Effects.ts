@@ -47,10 +47,6 @@ export class Effects {
     for (let i = 0; i < 12; i++) this.spawn('chip', x + (Math.random() - 0.5) * 60, y - Math.random() * 130, { tint, vy: -70 - Math.random() * 90, life: 0.45 + Math.random() * 0.35, s0: 0.7, s1: 0.1, a: 0.85, aim: true });
   }
   /** Kırılan şeyden saçılan parçalar. */
-  debris(x: number, y: number, tint: number, n: number, w = 60) { for (let i = 0; i < n; i++) this.spawn('leaf', x + (Math.random() - 0.5) * w, y, { tint, vx: (Math.random() - 0.5) * 420, vy: -120 - Math.random() * 320, g: 1300, spin: (Math.random() - 0.5) * 24, life: 0.7 + Math.random() * 0.4, s0: 1.7, s1: 1, a: 1 }); }
-  burst(x: number, y: number, tint: number, n: number) { for (let i = 0; i < n; i++) this.spawn('puff', x, y, { tint, vx: (Math.random() - 0.5) * 380, vy: -80 - Math.random() * 240, g: 900, life: 0.5, s0: 0.5, s1: 0.2, a: 0.95 }); }
-  /** Yerden iki yana yayılan sarsıntı. */
-  shock(x: number, y: number, r: number) { this.spawn('ring', x, y - 2, { tint: 0xffe6bf, life: 0.4, s0: 0.5, s1: r / 24, a: 0.95, flat: true, depth: 9.5 }); for (let i = 0; i < 16; i++) { const d = i % 2 ? 1 : -1; this.spawn('puff', x + d * Math.random() * r * 0.4, y - 5, { tint: 0xcdb083, vx: d * (120 + Math.random() * r * 1.5), vy: -Math.random() * 110, drag: 2.6, life: 0.55 + Math.random() * 0.25, s0: 0.7, s1: 2, a: 0.6, depth: 8 }); } }
   aura(x: number, y: number, tint: number) { this.spawn('chip', x + (Math.random() - 0.5) * 46, y - 20 - Math.random() * 140, { tint, vy: -60 - Math.random() * 40, life: 0.5, s0: 0.6, s1: 0.1, a: 0.9, aim: true }); }
   /** Mekânın havası: yaprak, kar, kıvılcım, ateş böceği... */
   weather(kind: string, x: number, vw: number, y: number, vh: number, dt: number) {
@@ -80,7 +76,7 @@ export class Effects {
     for (const n of this.notes) {
       if (!n.on) continue; n.age += dt; const life = n.big ? 1 : 0.7;
       if (n.age > life) { n.on = false; n.t.setVisible(false); continue; }
-      const pop = 1 + 0.5 * Math.exp(-n.age * 16); n.t.y -= dt * 74 * Math.exp(-n.age * 2.4); n.t.x += n.vx * dt; n.t.setScale((n.big ? 0.56 : 0.4) * pop).setAlpha(clamp((life - n.age) * 5, 0, 1));
+      const pop = 1 + 0.5 * Math.exp(-n.age * 16); n.t.y -= dt * 74 * Math.exp(-n.age * 2.4); n.t.x += n.vx * dt; n.t.setScale((n.big ? 0.8 : 0.58) * pop).setAlpha(clamp((life - n.age) * 5, 0, 1));
     }
   }
 }

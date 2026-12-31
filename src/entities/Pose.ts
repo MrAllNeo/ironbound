@@ -77,7 +77,7 @@ export function solvePose(f: Fighter) {
   attach(b.hip, RIG.shoulderF.x, RIG.shoulderF.y, b.torso, b.shoulderF);
   // Vuruş nişana göre yukarı/aşağı kayar: kafaya ya da bacağa kasten vurulabilsin.
   let sa = 0;
-  if (f.swing && f.swing.id !== 'throw') sa = clamp(f.localAim, -0.5, 0.5) * Math.sin(Math.PI * clamp(f.swing.t, 0, 1));
+  if (f.swing) sa = clamp(f.localAim, -0.5, 0.5) * Math.sin(Math.PI * clamp(f.swing.t, 0, 1));
   const c = Math.cos(sa), s = Math.sin(sa);
   let hx = b.shoulderN.x + arm.hx * c - arm.hy * s, hy = b.shoulderN.y + arm.hx * s + arm.hy * c;
   let sx = b.shoulderF.x + arm.sx, sy = b.shoulderF.y + arm.sy;

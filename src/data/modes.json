@@ -7,8 +7,7 @@
    "gear": {
     "armor": "hunter",
     "melee": "dagger",
-    "bow": "hunterbow",
-    "thrown": "kunai"
+    "bow": "hunterbow"
    }
   },
   {
@@ -18,8 +17,7 @@
    "gear": {
     "armor": "mail",
     "melee": "falchion",
-    "bow": "longbow",
-    "thrown": "hatchet"
+    "bow": "longbow"
    }
   },
   {
@@ -29,8 +27,7 @@
    "gear": {
     "armor": "norse",
     "melee": "bearded",
-    "bow": "longbow",
-    "thrown": "hatchet"
+    "bow": "longbow"
    }
   }
  ],

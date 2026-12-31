@@ -3,7 +3,7 @@ import type { Fighter } from '../entities/Fighter';
 import { clamp } from '../core/math';
 import { local, view } from '../ui/viewport';
 
-type Btn = 'attack' | 'jump' | 'throw' | 'swap' | 'next';
+type Btn = 'attack' | 'jump' | 'swap';
 /**
  * Telefonda deneyebilmek için temel dokunmatik. Sol: hareket çubuğu (aşağı çek = eğil).
  * Sağ: saldırı; yay elindeyken aynı düğme nişan çubuğudur. Boyut ve saydamlık ayarlardan değişir.
@@ -11,10 +11,10 @@ type Btn = 'attack' | 'jump' | 'throw' | 'swap' | 'next';
 export class TouchInput {
   readonly el: HTMLElement; active = false; enabled = false; aiming = false; aim = 0; dragged = false;
   private stick: { id: number; x: number; y: number } | null = null; private vec = { x: 0, y: 0 }; private held = new Map<number, Btn>(); private shot: { id: number; x: number; y: number } | null = null;
-  private q = { jump: false, attack: false, swap: false, throw: false, next: 0, armor: 0, boost: 0 }; private btn = new Map<Btn, HTMLElement>(); private base: HTMLElement; private knob: HTMLElement;
+  private q = { jump: false, attack: false, swap: false }; private btn = new Map<Btn, HTMLElement>(); private base: HTMLElement; private knob: HTMLElement;
   constructor(root: HTMLElement, private player: () => Fighter | null) {
     this.el = document.createElement('div'); this.el.id = 'touch';
-    this.el.innerHTML = `<div class="stick"><i></i></div>` + (['next', 'throw', 'swap', 'jump', 'attack'] as Btn[]).map((b) => `<div class="tb ${b}" data-b="${b}"><canvas></canvas><b></b></div>`).join('');
+    this.el.innerHTML = `<div class="stick"><i></i></div>` + (['swap', 'jump', 'attack'] as Btn[]).map((b) => `<div class="tb ${b}" data-b="${b}"><canvas></canvas><b></b></div>`).join('');
     root.append(this.el); this.base = this.el.querySelector('.stick')!; this.knob = this.base.querySelector('i')!;
     this.el.querySelectorAll<HTMLElement>('.tb').forEach((b) => this.btn.set(b.dataset.b as Btn, b));
     this.el.addEventListener('pointerdown', (e) => this.start(e)); addEventListener('pointermove', (e) => this.moveTo(e)); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, (e) => this.end(e as PointerEvent));
@@ -31,7 +31,7 @@ export class TouchInput {
     if (!best || bd > 46) return;
     this.held.set(e.pointerId, best); this.btn.get(best)!.classList.add('on');
     if (best === 'attack') { this.q.attack = true; if (this.player()?.mode === 'bow') { this.shot = { id: e.pointerId, ...p }; this.aiming = true; this.dragged = false; } }
-    else if (best === 'jump') this.q.jump = true; else if (best === 'throw') this.q.throw = true; else if (best === 'swap') this.q.swap = true; else this.q.next = 1;
+    else if (best === 'jump') this.q.jump = true; else this.q.swap = true;
   }
   private moveTo(e: PointerEvent) {
     if (e.pointerType === 'mouse') return; const p = local(e.clientX, e.clientY);
@@ -44,7 +44,7 @@ export class TouchInput {
     if (this.shot?.id === e.pointerId) { this.shot = null; this.aiming = false; }
   }
   private draw() { this.knob.style.transform = `translate(${this.vec.x * 40}px, ${this.vec.y * 40}px)`; }
-  release() { this.stick = this.shot = null; this.vec.x = this.vec.y = 0; this.held.clear(); this.aiming = this.dragged = false; this.btn.forEach((b) => b.classList.remove('on')); this.base.classList.remove('on'); this.draw(); this.q = { jump: false, attack: false, swap: false, throw: false, next: 0, armor: 0, boost: 0 }; }
+  release() { this.stick = this.shot = null; this.vec.x = this.vec.y = 0; this.held.clear(); this.aiming = this.dragged = false; this.btn.forEach((b) => b.classList.remove('on')); this.base.classList.remove('on'); this.draw(); this.q = { jump: false, attack: false, swap: false }; }
   /** auto: sürüklemeden basınca en yakın rakibe nişan. */
   write(c: Command, me: Fighter, auto: number | null) {
     const v = this.vec, q = this.q, down = v.y > 0.62 && Math.abs(v.x) < 0.75;
@@ -53,10 +53,8 @@ export class TouchInput {
     const bow = me.mode === 'bow';
     if (bow) { const a = this.dragged && (this.aiming || me.drawT > 0) ? this.aim : auto ?? (me.dir > 0 ? 0 : Math.PI); c.aim = a; c.face = this.aiming || me.drawT > 0 ? (Math.cos(a) >= 0 ? 1 : -1) : 0; }
     else { const near = auto !== null && (me.swing || c.attack || q.attack); const dir = c.move ? Math.sign(c.move) : near ? (Math.cos(auto!) >= 0 ? 1 : -1) : me.dir; c.aim = auto !== null && Math.sign(Math.cos(auto)) === dir ? auto : dir > 0 ? 0 : Math.PI; c.face = near && !c.move ? dir : 0; }
-    c.jump ||= q.jump; c.attackHit ||= q.attack; c.swap ||= q.swap; c.throw ||= q.throw; if (q.next) c.nextThrown = q.next; if (q.armor) c.armor = q.armor; if (q.boost) c.boost = q.boost;
-    q.jump = q.attack = q.swap = q.throw = false; q.next = q.armor = q.boost = 0;
+    c.jump ||= q.jump; c.attackHit ||= q.attack; c.swap ||= q.swap; q.jump = q.attack = q.swap = false;
   }
-  press(k: 'armor' | 'boost', v: number) { this.q[k] = v; }
   /** Ayarlardaki düğme boyutu ve saydamlığı. */
   style(size: number, alpha: number) { this.el.style.setProperty('--size', String(size)); this.el.style.setProperty('--alpha', String(alpha)); }
 }

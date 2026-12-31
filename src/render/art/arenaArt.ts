@@ -82,7 +82,6 @@ const FIRE = ['brazier', 'candle', 'torch'];
 /** Meşale, ocak gibi ışık veren yerler; sahne bunların üstüne titreyen alev koyar. */
 export function arenaLights(a: Arena): { x: number; y: number; s: number }[] {
   const t = new Terrain(a), l = (a.theme.props as [string, number, number?, number?][]).filter((q) => FIRE.includes(q[0])).map(([k, x, , y]) => ({ x, y: (y ?? t.h(t.ground, x)) + 4 + (k === 'candle' ? -143 : -76), s: k === 'candle' ? 0.5 : 0.95 }));
-  for (const h of a.hazards) if (h.t === 'brazier') l.push({ x: h.x, y: h.y - 74, s: 0 }); // yalnız ışığı: alevi düzenek çizer
   return l;
 }
 
@@ -90,9 +89,8 @@ export function arenaLayers(a: Arena, view: number): Layer[] {
   const T = a.theme, W = a.width, half = view / 2, span = (f: number): Span => ({ x: -(1 - f) * half - 20, w: W * f + (1 - f) * view + 40 });
   const L: Layer[] = [], add = (key: string, f: number, y: number, h: number, res: number, draw: (p: Pen, s: Span) => void) => { const s = f === 1 ? { x: -260, w: W + 520 } : span(f); L.push({ key, f, ...s, y, h, res, draw: (p) => draw(p, s) }); };
   if (T.far !== 'none') add('far', 0.12, -470, 420, 0.8, (p, s) => drawFar(p, s, T));
-  if (T.mid !== 'none') add('town', 0.32, -520, 480, 1, (p, s) => { drawMid(p, s, T.mid); haze(p.c, s.x, -520, s.w, 480, T.haze, T.moon ? 0.62 : 0.5); });
-  const inn = T.wall === 'hall' || T.wall === 'rock'; add('wall', 0.62, inn ? -980 : -420, inn ? 1000 : 440, inn ? 0.95 : 1.15, (p, s) => { drawWall(p, s, T); haze(p.c, s.x, -980, s.w, 1000, T.haze, T.moon ? 0.5 : 0.4); shadeFoot(p.c, s); });
-  if (T.crowd) add('fence', 0.72, -92, 112, 1.15, (p, s) => { for (let x = s.x; x < s.x + s.w; x += 86) beam(p, x, -86, 13, 100, WOOD, 5 + (x % 9)); for (const y of [-74, -42]) for (let x = s.x - 20; x < s.x + s.w; x += 172) beam(p, x, y, 176, 13, lite(WOOD, 0.05), 7 + (x % 5)); haze(p.c, s.x, -92, s.w, 112, '#c9b68e', 0.22); });
+  if (T.mid !== 'none') add('town', 0.32, -520, 480, 1, (p, s) => { drawMid(p, s, T.mid); haze(p.c, s.x, -520, s.w, 480, T.haze, 0.7); });
+  const inn = T.wall === 'hall' || T.wall === 'rock'; add('wall', 0.62, inn ? -980 : -420, inn ? 1000 : 440, inn ? 0.95 : 1.15, (p, s) => { drawWall(p, s, T); haze(p.c, s.x, -980, s.w, 1000, T.haze, T.wall === 'tribune' ? 0.56 : 0.66); shadeFoot(p.c, s); });
   add('yard', 1, YARD_TOP, 1100, 1.5, (p) => drawYard(p, a));
   if (T.front !== 'none') add('front', 1.28, 60, 90, 0.8, (p, s) => drawFront(p, s, T.front));
   return L;
@@ -180,20 +178,22 @@ const SOFT = ['dirt', 'grass', 'sand', 'snow', 'ash'];
 /** Oyun düzleminin üst sınırı: en yüksek kattaki savaşçının da üstü. */
 export const YARD_TOP = -960;
 const path = (c: C, pts: number[][], close = true) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); if (close) c.closePath(); };
+/** Basılacak yerin kenarı: her arenada aynı, koyu çizgi üstünde açık şerit. */
+function walkLine(p: Pen, pts: number[][]) { const c = p.c; c.lineJoin = c.lineCap = 'round'; path(c, pts, false); c.strokeStyle = INK; c.lineWidth = 6.4; c.stroke(); path(c, pts.map(([x, y]) => [x, y + 0.4]), false); c.strokeStyle = '#fff0c2'; c.lineWidth = 3; c.stroke(); }
 const topLine = (p: Pen, x0: number, y0: number, x1: number, y1: number) => p.line(`M${x0},${y0} L${x1},${y1}`, 1.6, '#f0dcae', 0.75);
 
 function drawYard(p: Pen, a: Arena) {
   const r = rng(9), c = p.c, W = a.width, L = -260, R = W + 260, T = a.theme, G = GROUND[T.ground], t = new Terrain(a), g0 = a.ground[0][1], g1 = a.ground[a.ground.length - 1][1];
-  drawBounds(p, a, r);
   for (const m of a.masses) tunnel(p, t, m, r);
   for (const q of a.platforms) legs(p, a, t, q, r);
-  // Üstünde kalas olmayan asılı ağırlıklar bir darağacından sarkar
-  if (!['hall', 'rock'].includes(T.wall)) for (const h of a.hazards) if (h.t === 'drop' && !t.inside(h.x, h.from! - 6) && !a.platforms.some((q) => h.x > q.x && h.x < q.x + q.w && Math.abs(q.y - h.from!) < 8)) { const s = h.x < W / 2 ? -1 : 1, X = h.x + s * 74, b = t.floorUnder(X, h.y + 40, false); beam(p, X - 8, h.from! - 14, 16, b - h.from! + 16, WOOD_D, 6); beam(p, Math.min(X, h.x) - 20, h.from! - 14, 114, 13, WOOD, 5); brace(p, X, h.from! + 56, h.x + s * 26, h.from!, 10); }
+  // Direkler ve koridor arkası soluk kalır: göz önce basılacak yeri görsün.
+  haze(c, 0, YARD_TOP, W, 1200, T.haze, T.moon ? 0.3 : 0.44); if (T.moon) haze(c, 0, YARD_TOP, W, 1200, '#2a3557', 0.5);
+  drawBounds(p, a, r);
   drawGround(p, a, r, [[L, g0], ...a.ground, [R, g1]], G);
-  for (const m of a.masses) mass(p, a, m, r);
-  for (const q of a.platforms) if (!q.rot) plank(p, a, q, r);
+  for (const m of a.masses) { mass(p, a, m, r); walkLine(p, m.top); }
+  walkLine(p, [[L, g0], ...a.ground, [R, g1]]);
+  for (const q of a.platforms) plank(p, a, q, r);
   for (const [k, x, s, y] of T.props as [string, number, number?, number?][]) { c.save(); c.translate(0, (y ?? t.h(t.ground, x)) + 4); prop(p, a, k, x, s ?? 1, r); c.restore(); }
-  if (T.moon) haze(c, L, YARD_TOP, R - L, 1100, '#2a3557', 0.34);
 }
 /** Arenanın iki ucundaki sınır: duvar, kaya ya da orman. */
 function drawBounds(p: Pen, a: Arena, r: () => number) {
@@ -295,25 +295,27 @@ function legs(p: Pen, a: Arena, t: Terrain, q: Platform, r: () => number) {
   }
   c.restore();
 }
-/** Kalasın kendisi. Çürük olanlar ayrı bir doku olarak çizilir ki çökebilsin. */
+/** Üstüne basılan kalasın kendisi: kalın, açık renk üst kenarlı, altında gölgesi var. */
 export function plank(p: Pen, a: Arena, q: Platform, r: () => number) {
   const c = p.c, x = q.x, w = q.w, y = q.y, y2 = q.y2 ?? y, x1 = x + w, snow = a.theme.ground === 'snow';
-  const deck = (col = WOOD, rot = false) => { const n = Math.round(w / 34); for (let i = 0; i < n; i++) { const X = x + (i * w) / n, k = (i + 0.5) / n, Y = y + (y2 - y) * k + (rot ? (r() - 0.5) * 3 : 0); beam(p, X + 0.6, Y, w / n - 1.2, 12, i % 3 ? col : lite(col, 0.1), 4 + i); p.dots([[X + 5, Y + 5.5]], 0.9, IRON); if (rot && i % 2) p.line(`M${X + 8},${Y + 1} l5,5 l-4,5`, 1.4, INK, 0.8); } };
+  // Altındaki gölge kalası arka plandan ayırır.
+  const sg = c.createLinearGradient(0, Math.max(y, y2) + 8, 0, Math.max(y, y2) + 44); sg.addColorStop(0, 'rgba(30,18,26,.42)'); sg.addColorStop(1, 'rgba(30,18,26,0)'); c.fillStyle = sg; path(c, [[x + 4, y + 8], [x1 - 4, y2 + 8], [x1 - 4, y2 + 44], [x + 4, y + 44]]); c.fill();
+  const deck = (col = WOOD) => { const n = Math.round(w / 34); for (let i = 0; i < n; i++) { const X = x + (i * w) / n, k = (i + 0.5) / n, Y = y + (y2 - y) * k; beam(p, X + 0.6, Y, w / n - 1.2, 12, i % 3 ? col : lite(col, 0.1), 4 + i); p.dots([[X + 5, Y + 5.5]], 0.9, IRON); } };
   switch (q.look) {
     case 'awning': { const col = x % 40 < 20 ? '#a63a31' : '#5f7a4a', n = Math.round(w / 34); p.shape(`M${x + 6},${y + 8} L${x1 - 6},${y + 8} L${x1 + 10},${y + 40} ${Array.from({ length: n }, (_, i) => `Q${x1 + 10 - (i + 0.5) * ((w + 20) / n)},${y + 56} ${x1 + 10 - (i + 1) * ((w + 20) / n)},${y + 40}`).join(' ')}Z`, col, { sh: 5, tex: (k) => { k.fillStyle = '#e8dcc0'; for (let i = 0; i < n; i += 2) k.fillRect(x - 10 + i * ((w + 20) / n), y, (w + 20) / n, 70); } }); beam(p, x, y, w, 10, lite(WOOD, 0.08), 7); break; }
     case 'balcony': deck(lite(WOOD, 0.04)); beam(p, x, y + 11, w, 9, WOOD_D, 5); for (let X = x + 12, i = 0; X < x1 - 16; X += 34, i++) { p.shape(`M${X},${y + 20} l22,0 l-3,15 l-16,0Z`, '#a8623a', { sh: 3, line: 1.1 }); for (const k of [4, 11, 18]) { c.fillStyle = ['#c9483c', '#e2b34a', '#d98aa0'][i % 3]; c.beginPath(); c.arc(X + k, y + 19 - (k % 3), 4, 0, 7); c.fill(); } } break;
     case 'tile': shingles(c, x - 6, x1 + 6, y + 1, y + 34, 12, x < a.width / 2 ? ROOF : '#6e5c4a', r, 12); break;
     case 'beam': beam(p, x, y, w, 17, WOOD_D, 7); for (const k of [0.08, 0.5, 0.92]) p.shape(`M${x + w * k - 7},${y - 1} l14,0 l0,20 l-14,0Z`, IRON, { sh: 2, line: 1.2 }); break;
-    case 'rope': case 'hang': deck(q.rot ? '#7d6a52' : WOOD, !!q.rot); if (q.look === 'rope') { for (let X = x + 30, i = 0; X < x1 - 30; X += 46, i++) p.shape(`M${X},${y + 13} l26,0 l-2,${30 + (i % 3) * 9} l-22,0Z`, ['#e2d4ae', '#a63a31', '#3b6592', '#c1974a'][i % 4], { sh: 4, line: 1.2 }); } break;
+    case 'rope': case 'hang': deck(); if (q.look === 'rope') { for (let X = x + 30, i = 0; X < x1 - 30; X += 46, i++) p.shape(`M${X},${y + 13} l26,0 l-2,${30 + (i % 3) * 9} l-22,0Z`, ['#e2d4ae', '#a63a31', '#3b6592', '#c1974a'][i % 4], { sh: 4, line: 1.2 }); } break;
     case 'log': p.shape(`M${x},${y} L${x1},${y} C${x1 + 12},${y + 6} ${x1 + 12},${y + 20} ${x1},${y + 26} L${x},${y + 26} C${x - 12},${y + 20} ${x - 12},${y + 6} ${x},${y}Z`, '#7a5a3c', { sh: 6, hi: 2, tex: grainTex(x - 12, y, w + 26, 28, false, 8) }); p.shape(`M${x1},${y} C${x1 + 13},${y + 6} ${x1 + 13},${y + 20} ${x1},${y + 26} C${x1 - 10},${y + 20} ${x1 - 10},${y + 6} ${x1},${y}Z`, '#c9a06a', { sh: 2 }); for (let i = 0; i < 26; i++) { c.fillStyle = r() < 0.5 ? '#7f9150' : '#667d4c'; c.beginPath(); c.ellipse(x + r() * w, y + 1 + r() * 5, 8, 3.4, 0, 0, 7); c.fill(); } break;
-    case 'dais': case 'lintel': case 'pillar': { const col = q.look === 'dais' ? '#d3c4a4' : '#e6caa0'; p.shape(`M${x - 4},${y} L${x1 + 4},${y} L${x1 - 4},${y + 17} L${x + 4},${y + 17}Z`, q.rot ? '#c4a983' : col, { sh: 3 }); if (q.look === 'lintel') { p.shape(`M${x + 6},${y + 17} L${x1 - 6},${y + 17} L${x1 - 6},${y + 34} L${x + 6},${y + 34}Z`, '#cfae86', { sh: 4 }); for (let X = x + 16; X < x1 - 24; X += 26) p.line(`M${X},${y + 20} l0,11 l12,0 l0,-7 l-6,0`, 1.4, INK, 0.45); } if (q.rot) p.line(`M${x + w * 0.3},${y} l9,12 l-7,9 l10,13 M${x + w * 0.66},${y} l-8,10 l10,12 l-4,12`, 2, INK, 0.9); break; }
+    case 'dais': case 'lintel': case 'pillar': { const col = q.look === 'dais' ? '#d3c4a4' : '#e6caa0'; p.shape(`M${x - 4},${y} L${x1 + 4},${y} L${x1 - 4},${y + 17} L${x + 4},${y + 17}Z`, col, { sh: 3 }); if (q.look === 'lintel') { p.shape(`M${x + 6},${y + 17} L${x1 - 6},${y + 17} L${x1 - 6},${y + 34} L${x + 6},${y + 34}Z`, '#cfae86', { sh: 4 }); for (let X = x + 16; X < x1 - 24; X += 26) p.line(`M${X},${y + 20} l0,11 l12,0 l0,-7 l-6,0`, 1.4, INK, 0.45); } break; }
     case 'ledge': { const col = snow ? '#7f8c97' : '#8c8678'; p.shape(`M${x - 8},${y} L${x1 + 8},${y} L${x1 - 4},${y + 24} L${x + w * 0.74},${y + 40} L${x + w * 0.5},${y + 28} L${x + w * 0.24},${y + 42} L${x + 8},${y + 24}Z`, col, { sh: 8, hi: 3 }); if (snow) { p.shape(`M${x - 10},${y + 5} C${x + 6},${y - 6} ${x1 - 8},${y - 6} ${x1 + 10},${y + 5} C${x + w * 0.86},${y + 16} ${x + w * 0.7},${y + 6} ${x + w * 0.52},${y + 14} C${x + w * 0.36},${y + 6} ${x + w * 0.16},${y + 16} ${x - 10},${y + 5}Z`, '#f4f8f8', { sh: 3 }); for (let X = x + 20; X < x1 - 10; X += 26 + r() * 30) p.shape(`M${X - 4},${y + 24} L${X + 4},${y + 24} L${X},${y + 42 + r() * 18}Z`, '#cfe2ec', { sh: 1.4, line: 1 }); } break; }
     case 'grate': p.shape(`M${x},${y} L${x1},${y} L${x1},${y + 15} L${x},${y + 15}Z`, '#6a6163', { sh: 4, hi: 2, tex: steelTex(x, y, w, 15, 6) }); for (let X = x + 12; X < x1; X += 28) p.dots([[X, y + 8]], 2, '#8d8480'); for (let X = x + 8; X < x1 - 18; X += 22) { p.line(`M${X},${y + 15} l11,13 l11,-13`, 3, INK, 0.9); p.line(`M${X},${y + 15} l11,13 l11,-13`, 1.4, '#6a6163'); } break;
     case 'gilt': p.shape(`M${x - 3},${y} L${x1 + 3},${y} L${x1 - 1},${y + 17} L${x + 1},${y + 17}Z`, '#c2a878', { sh: 3 }); for (let X = x + 14; X < x1 - 6; X += 24) p.dots([[X, y + 9]], 2.4, '#a63a31'); break;
     case 'throne': { const m = x + w / 2; p.shape(`M${m - 36},${y} L${m - 40},${y - 116} C${m - 30},${y - 146} ${m - 14},${y - 136} ${m},${y - 160} C${m + 14},${y - 136} ${m + 30},${y - 146} ${m + 40},${y - 116} L${m + 36},${y}Z`, '#8a6a3a', { sh: 7, tex: grainTex(m - 40, y - 160, 80, 160, true, 5) }); p.shape(`M${m - 25},${y - 30} L${m - 27},${y - 108} C${m - 14},${y - 122} ${m + 14},${y - 122} ${m + 27},${y - 108} L${m + 25},${y - 30}Z`, '#7a3f6d', { sh: 5 }); p.dots([[m, y - 134]], 4, '#3c8f8a'); p.shape(`M${x - 6},${y} L${x1 + 6},${y} L${x1 - 2},${y + 17} L${x + 2},${y + 17}Z`, '#d1b98e', { sh: 3 }); p.shape(`M${m - 40},${y} L${m + 40},${y} L${m + 44},${y + 145} L${m - 44},${y + 145}Z`, '#a63a31', { sh: 4 }); p.line(`M${m - 34},${y} L${m - 37},${y + 145} M${m + 34},${y} L${m + 37},${y + 145}`, 2, '#d8b25c'); break; }
     default: beam(p, x + 4, y + 9, w - 8, 9, WOOD_D, 4); deck(); if (q.look === 'hut') for (let i = 0; i < 16; i++) { c.fillStyle = r() < 0.5 ? '#6b8a4c' : '#58743e'; c.beginPath(); c.ellipse(x + r() * w, y + 14 + r() * 8, 12, 6, 0, 0, 7); c.fill(); }
   }
-  topLine(p, x, y, x1, y2);
+  walkLine(p, [[x - 2, y], [x1 + 2, y2]]);
 }
 function prop(p: Pen, a: Arena, t: string, x: number, k: number, r: () => number) {
   const T = a.theme;

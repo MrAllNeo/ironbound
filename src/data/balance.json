@@ -4,32 +4,29 @@
   "maxFrame": 0.1
  },
  "physics": {
-  "gravity": 2500,
-  "jump": 905,
-  "accel": 3400,
-  "airAccel": 1700,
-  "friction": 3000,
-  "maxFall": 1500,
+  "gravity": 2900,
+  "jump": 1280,
+  "accel": 4200,
+  "airAccel": 2300,
+  "friction": 3700,
+  "maxFall": 1900,
   "backpedal": 0.78,
   "crouchSpeed": 0.38,
   "coyote": 0.09,
-  "dropTime": 0.2,
-  "slip": 0.13
+  "dropTime": 0.2
  },
  "speed": {
-  "verySlow": 185,
-  "slow": 232,
-  "normal": 282,
-  "fast": 330,
-  "veryFast": 378
+  "verySlow": 231,
+  "slow": 290,
+  "normal": 352,
+  "fast": 412,
+  "veryFast": 472
  },
  "fighter": {
   "health": 100,
   "bodyRadius": 23,
   "swapTime": 0.22,
-  "throwTime": 0.34,
-  "buffer": 0.2,
-  "armorSwap": 0.28
+  "buffer": 0.2
  },
  "damage": {
   "defenseScale": 1.6,
@@ -42,11 +39,6 @@
    "head": 1.7,
    "torso": 1,
    "legs": 0.6
-  },
-  "thrown": {
-   "head": 2.4,
-   "torso": 1,
-   "legs": 0.55
   },
   "minHit": 5
  },
@@ -87,20 +79,18 @@
   "finishDelay": 1.6
  },
  "camera": {
-  "view": 700,
-  "viewSmall": 590,
+  "view": 980,
+  "viewSmall": 800,
   "smallHeight": 460,
-  "groundRoom": 116,
+  "groundRoom": 170,
   "lead": 0.34,
-  "maxLead": 300,
+  "maxLead": 420,
   "stiffness": 6.5
  },
  "ai": {
-  "visibleRange": 560,
-  "bowMin": 230,
-  "closeRange": 125,
-  "jumpReach": 150,
-  "gapReach": 190,
+  "visibleRange": 820,
+  "bowMin": 300,
+  "closeRange": 150,
   "dodgeWindow": 0.34,
   "aimError": [
    0.06,
@@ -121,10 +111,6 @@
   "dodge": [
    0.05,
    0.62
-  ],
-  "throwChance": [
-   0.15,
-   0.7
   ],
   "react": [
    0.5,
@@ -151,16 +137,6 @@
   "loseShare": 0.35,
   "replayShare": 0.55,
   "modeKill": 7
- },
- "trait": {
-  "open": 1.4,
-  "riposte": 1.1,
-  "counter": 1.5,
-  "backstab": 1.7,
-  "pierce": 0.45,
-  "daze": 0.5,
-  "brace": 1.4,
-  "bleed": 2.8
  },
  "forge": {
   "max": 5,

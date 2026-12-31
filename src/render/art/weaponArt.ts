@@ -1,4 +1,4 @@
-import { bows, melees, throwns, type BowArt, type MeleeArt, type ThrownArt } from '../../data';
+import { bows, melees, type BowArt, type MeleeArt } from '../../data';
 import type { Part, PartSet } from './fighterArt';
 import { INK, Pen, dark, grainTex, lite, steelTex } from './Pen';
 
@@ -50,21 +50,9 @@ function limbPart(a: BowArt): Part {
     else { p.shape('M-2,4 C2,-6 10,-18 8,-32 C6,-42 -4,-47 -12,-53 C-14,-57 -12,-62 -7,-66 C-5,-66 -5,-64 -6,-63 C-9,-59 -9,-56 -6,-53 C4,-47 12,-42 12.6,-31 C13,-16 3,-6 1.6,4 Z', a.wood, { sh: 2, hi: 1, tex: g }); p.line('M4,-14 l6,2 M7,-22 l5.6,0.6 M6,-38 l5,-2 M-9,-51 l3,-4', 1.7, a.wrap); }
   } };
 }
-function thrownPart(a: ThrownArt): Part {
-  const k = a.size ?? 1;
-  switch (a.t) {
-    case 'kunai': return { box: [-20, -8, 40, 16], draw: (p) => { p.shape('M-2,-1.6 L2,-4.6 L17,0 L2,4.6 L-2,1.6Z', a.metal!, { sh: 1.4, hi: 0.8, line: 1.3 }); p.line('M2,0 L14,0', 0.7, '#fff', 0.5); p.shape('M-12,-1.6 L-1,-1.6 L-1,1.6 L-12,1.6Z', LEATHER, { sh: 0.8, line: 1.1 }); p.line('M-15.4,-2.6 a2.6,2.6 0 1 0 0.01,0', 2.6); p.line('M-15.4,-2.6 a2.6,2.6 0 1 0 0.01,0', 1.2, STEEL); } };
-    case 'star': return { box: [-14 * k, -14 * k, 28 * k, 28 * k], draw: (p) => { let d = ''; const n = a.n!; for (let i = 0; i < n * 2; i++) { const t = (i / n / 2) * 6.283, r = (i % 2 ? 4 : 12.6) * k; d += `${i ? 'L' : 'M'}${Math.cos(t) * r},${Math.sin(t) * r}`; } p.shape(d + 'Z', a.metal!, { sh: 1.6, hi: 1, line: 1.3 }); p.dots([[0, 0]], 1.6, '#3a3436'); } };
-    case 'javelin': return { box: [-54, -7, 80, 14], draw: (p) => { p.shape('M-50,-1.5 L8,-1.6 L8,1.6 L-50,1.5Z', WOOD, { sh: 0.8, line: 1.2 }); p.shape('M6,-2 L12,-4.6 L24,0 L12,4.6 L6,2Z', a.metal!, { sh: 1.4, line: 1.3 }); p.shape('M-52,-1 L-48,-5 L-36,-1Z M-52,1 L-48,5 L-36,1Z', '#a63a31', { sh: 0.6, hi: 0, line: 1 }); } };
-    case 'hatchet': return { box: [-24 * k, -14 * k, 46 * k, 30 * k], draw: (p) => { p.c.scale(k, k); p.shape('M-20,-1.8 L12,-2 L12,1.6 L-20,2Z', WOOD, { sh: 1, hi: 0.6, line: 1.2 }); p.shape('M4,-3.4 L13,-3.6 L14,3 C15,7 17,9.6 19,11.6 C12,14 3,12.6 -1,9 C2.6,7 4.4,4 4.4,1Z', a.metal!, { sh: 1.8, line: 1.3 }); p.line('M0.6,9 C5,12 12,12.8 17.4,11.2', 1.5, lite(STEEL, 0.3)); } };
-    default: return { box: [-22 * k, -21 * k, 36 * k, 42 * k], draw: (p) => { p.c.scale(k, k); p.shape('M-17,-12 C-13,-17 -8,-15 -2,-10 C4,-5 8,-1 9,1 C8,4 4,9 -2,13 C-8,17.6 -13,18 -17,14 C-18,11.6 -16.4,10 -14,9 C-9,7 -5,4 -3,1 C-5,-2 -9,-5 -14,-7 C-17,-8.4 -18,-10 -17,-12Z', a.wood!, { sh: 2, hi: 1.2, tex: grainTex(-18, -18, 30, 36, false, 9) }); p.line('M-12.6,-13 l2,-1.6 l1.8,6 M-13,15 l2.4,1.6 l1.4,-7', 1.8, a.tip!); p.line('M5,-3 C7,0 7,2 5,4', 1.6, a.tip!); } };
-  }
-}
 export const weaponParts: PartSet = {
-  flask: { box: [-13, -16, 26, 32], draw: (p) => { p.shape('M-4,-9 L-4,-14 L4,-14 L4,-9 C13,-4 13,12 0,13 C-13,12 -13,-4 -4,-9Z', '#b76aa6', { sh: 3, hi: 1.6 }); p.shape('M-5,-15 L5,-15 L5,-11 L-5,-11Z', '#8d5c35', { sh: 1, line: 1.2 }); p.line('M-7,2 C-3,5 3,5 7,2', 1.4, '#ffffff', 0.7); } },
   ...Object.fromEntries(melees.map((m) => [m.id, meleePart(m.art, m.length)])),
   ...Object.fromEntries(bows.map((b) => [`${b.id}Limb`, limbPart(b.art)])),
-  ...Object.fromEntries(throwns.map((t) => [t.id, thrownPart(t.art)])),
   bowGrip: { box: [-10, -13, 18, 26], draw: (p) => { p.shape('M-6.6,-9 C-4,-10.6 0,-10.6 1.8,-9 C1,-4 1,4 1.8,9 C0,10.6 -4,10.6 -6.6,9 C-5.8,4 -5.8,-4 -6.6,-9Z', LEATHER, { sh: 1.6 }); for (const y of [-6, -2, 2, 6]) p.line(`M-6,${y} l7.4,1`, 0.8, INK, 0.55); } },
   arrow: { box: [-62, -7, 68, 14], draw: (p) => { p.shape('M-56,-1.1 L-6,-1.1 L-6,1.1 L-56,1.1Z', '#b38a55', { sh: 0.6, hi: 0.5, line: 1 }); p.shape('M-8,-2 L-6,-3.6 L3,0 L-6,3.6 L-8,2Z', STEEL, { sh: 1, hi: 0.6, line: 1.2 }); p.shape('M-58,-1 L-54,-5 L-42,-4.4 L-39,-0.8Z', '#efe6d2', { sh: 0.8, hi: 0, line: 1 }); p.shape('M-58,1 L-54,5 L-42,4.4 L-39,0.8Z', '#b0402f', { sh: 0.8, hi: 0, line: 1 }); } },
   quiver: { box: [-14, -34, 30, 66], draw: (p) => { for (const [x, y] of [[-5, -26], [0, -29], [5, -25]]) { p.line(`M${x},${y + 14} L${x},${y}`, 1.6, '#b38a55'); p.shape(`M${x - 3},${y + 5} L${x - 3},${y - 1} L${x},${y - 4} L${x + 3},${y - 1} L${x + 3},${y + 5}Z`, '#efe6d2', { sh: 1, line: 1 }); } p.shape('M-9,-14 C-3,-11 4,-11 9,-14 C9,4 8,18 6,27 C2,30 -3,30 -6,27 C-8,18 -9,4 -9,-14Z', '#6f4329', { sh: 3 }); p.line('M-9,-8 C-3,-5 4,-5 9,-8 M-7.4,16 C-3,18.6 3,18.6 7.4,16', 2, LEATHER); p.dots([[0, -6]], 1.2, BRASS); } },

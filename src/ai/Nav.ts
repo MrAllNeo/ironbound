@@ -2,7 +2,7 @@ import { balance } from '../data';
 import { Terrain, type Body, type Surface } from '../core/Terrain';
 import { clamp, moveTo } from '../core/math';
 
-const P = balance.physics, GAP = 38, DT = 1 / 60;
+const P = balance.physics, GAP = 58, DT = 1 / 60;
 export interface Node { i: number; x: number; y: number; s: Surface; comp: number }
 /** tx: havadayken yönelinecek yer. */
 export interface Edge { to: number; kind: 'walk' | 'jump' | 'fall' | 'drop'; tx: number; cost: number }
@@ -14,7 +14,7 @@ export const steer = (x: number, tx: number) => (Math.abs(tx - x) > 9 ? Math.sig
  * böylece botlar yalnız gerçekten yapabilecekleri atlayışları dener. Koşu hızına göre ayrı harita çıkar.
  */
 export class Nav {
-  readonly nodes: Node[] = []; private out: Edge[][] = []; private into: { from: number; cost: number; e: Edge }[][] = []; private routes = new Map<string, (Edge | null)[]>(); private bySurf: Node[][] = [];
+  readonly nodes: Node[] = []; private out: Edge[][] = []; private into: { from: number; cost: number; e: Edge }[][] = []; private routes = new Map<number, (Edge | null)[]>(); private bySurf: Node[][] = [];
   constructor(private t: Terrain, private speed: number) { this.sample(); this.link(); }
 
   private sample() {
@@ -32,7 +32,7 @@ export class Nav {
     this.out = this.nodes.map(() => []);
     const walk = (a: Node, b: Node) => { const dx = b.x - a.x, d = Math.sign(dx), dist = Math.abs(dx), body: Body = { x: a.x, y: a.y, vx: 0, vy: 0, grounded: true, on: a.s, drop: 0 }; for (let k = 0; k < 40; k++) { body.vx = d * 240; this.t.move(body, DT); if (!body.grounded) return; if ((body.x - b.x) * d >= -3) { if (Math.abs(body.y - b.y) < 8) this.out[a.i].push({ to: b.i, kind: 'walk', tx: b.x, cost: Math.max(0.01, dist / this.speed) }); return; } } };
     for (const l of this.bySurf) for (let k = 1; k < l.length; k++) { walk(l[k - 1], l[k]); walk(l[k], l[k - 1]); }
-    for (const a of this.nodes) for (const b of this.nodes) if (a.s !== b.s && Math.abs(a.x - b.x) < GAP * 1.4 && Math.abs(a.x - b.x) > 2 && Math.abs(a.y - b.y) < 44) walk(a, b);
+    for (const a of this.nodes) for (const b of this.nodes) if (a.s !== b.s && Math.abs(a.x - b.x) < GAP * 1.4 && Math.abs(a.x - b.x) > 2 && Math.abs(a.y - b.y) < 70) walk(a, b);
     let c = 0; for (const a of this.nodes) { if (a.comp >= 0) continue; const q = [a]; a.comp = c; while (q.length) for (const e of this.out[q.pop()!.i]) { const b = this.nodes[e.to]; if (b.comp < 0) { b.comp = c; q.push(b); } } c++; }
   }
   private fly(a: Node, kind: Edge['kind'], tx: number): { n: Node; time: number } | null {
@@ -47,12 +47,12 @@ export class Nav {
   private link() {
     for (const a of this.nodes) {
       const best = new Map<number, Node[]>();
-      for (const b of this.nodes) { if (b.comp === a.comp && Math.abs(b.y - a.y) < 60) continue; const dx = Math.abs(b.x - a.x), rise = a.y - b.y; if (dx > 340 || rise > 160 || rise < -700 || (b.comp === a.comp && dx > 200)) continue; const key = b.comp * 100 + b.s.i, l = best.get(key) ?? []; l.push(b); best.set(key, l); }
+      for (const b of this.nodes) { if (b.comp === a.comp && Math.abs(b.y - a.y) < 100) continue; const dx = Math.abs(b.x - a.x), rise = a.y - b.y; if (dx > 580 || rise > 285 || rise < -1200 || (b.comp === a.comp && dx > 340)) continue; const key = b.comp * 100 + b.s.i, l = best.get(key) ?? []; l.push(b); best.set(key, l); }
       const got = new Map<string, Edge>();
-      const put = (kind: Edge['kind'], tx: number) => { const r = this.fly(a, kind, tx); if (!r || r.n.i === a.i) return false; if (r.n.comp === a.comp && Math.abs(r.n.x - a.x) < 60) return false; const e: Edge = { to: r.n.i, kind, tx, cost: r.time + (kind === 'jump' ? 0.22 : 0.12) }, k = `${r.n.i}`, o = got.get(k); if (!o || o.cost > e.cost) got.set(k, e); return true; };
+      const put = (kind: Edge['kind'], tx: number) => { const r = this.fly(a, kind, tx); if (!r || r.n.i === a.i) return false; if (r.n.comp === a.comp && Math.abs(r.n.x - a.x) < 100) return false; const e: Edge = { to: r.n.i, kind, tx, cost: r.time + (kind === 'jump' ? 0.22 : 0.12) }, k = `${r.n.i}`, o = got.get(k); if (!o || o.cost > e.cost) got.set(k, e); return true; };
       for (const l of best.values()) {
         l.sort((p, q) => Math.abs(p.x - a.x) - Math.abs(q.x - a.x)); const rise = a.y - l[0].y;
-        for (const b of [l[0], l[2] ?? l[1], l[4] ?? l[3]]) { if (!b) continue; if (rise > -90) put('jump', b.x); else { if (a.s.kind === 'plank') put('drop', b.x); put('fall', b.x); if (Math.abs(b.x - a.x) > 60) put('jump', b.x); } }
+        for (const b of [l[0], l[2] ?? l[1], l[4] ?? l[3]]) { if (!b) continue; if (rise > -150) put('jump', b.x); else { if (a.s.kind === 'plank') put('drop', b.x); put('fall', b.x); if (Math.abs(b.x - a.x) > 100) put('jump', b.x); } }
         if (rise <= 0 && a.s.kind === 'plank') put('drop', l[0].x);
       }
       this.out[a.i].push(...got.values());
@@ -67,14 +67,14 @@ export class Nav {
   }
   /** Hedefe giden yolda bu düğümden sonraki adım. Bir hedefin bütün yolları bir kez hesaplanıp saklanır. */
   next(from: Node, goal: Node): Edge | null {
-    const key = `${goal.i}:${this.t.version}`; let r = this.routes.get(key);
+    let r = this.routes.get(goal.i);
     if (!r) {
       r = this.nodes.map(() => null); const dist = this.nodes.map(() => Infinity), heap: [number, number][] = [[0, goal.i]]; dist[goal.i] = 0;
       while (heap.length) {
         const [d, i] = pop(heap); if (d > dist[i]) continue;
-        for (const q of this.into[i]) { if (this.nodes[q.from].s.off || this.nodes[i].s.off) continue; const k = d + q.cost; if (k < dist[q.from] - 1e-9) { dist[q.from] = k; r[q.from] = q.e; push(heap, [k, q.from]); } }
+        for (const q of this.into[i]) { const k = d + q.cost; if (k < dist[q.from] - 1e-9) { dist[q.from] = k; r[q.from] = q.e; push(heap, [k, q.from]); } }
       }
-      if (this.routes.size > 220) this.routes.clear(); this.routes.set(key, r);
+      if (this.routes.size > 220) this.routes.clear(); this.routes.set(goal.i, r);
     }
     return r[from.i];
   }

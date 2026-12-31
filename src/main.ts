@@ -25,11 +25,11 @@ async function boot() {
   await Promise.all([manifest.load('./'), ...['700 40px "Grenze Gotisch"', '600 40px Grenze', '500 40px Grenze'].map((f) => document.fonts.load(f, 'Örs İşğ 0').catch(() => []))]);
   const sfx = new Sfx(), music = new Music(() => sfx.context), desktop = new DesktopInput(app); let scene: BattleScene | null = null;
   const touch = new TouchInput(app, () => scene?.player ?? null); touch.el.hidden = true; app.insertBefore(touch.el, document.getElementById('hud'));
-  const ui = new Ui(save, sfx, music, touch, desktop);
+  const ui = new Ui(save, sfx, music, touch);
   scene = new BattleScene({
     desktop, touch, sfx, set: () => save.data.set, onHud: () => ui.refresh(), onEmpty: () => ui.empty(), onWave: (n) => ui.wave(n), onFinish: (w, s) => ui.finish(w, s),
     onReady: () => { ui.attach(scene!); document.getElementById('load')!.hidden = true; },
-  }, { ...save.data.team[0] }, save.data.dyes);
+  }, { ...save.data.gear }, save.data.dyes);
   const game = new Phaser.Game({
     type: Phaser.WEBGL, parent: box, width: Math.round(view.w * density()), height: Math.round(view.h * density()), backgroundColor: '#c4cfbd', antialias: true, banner: false, audio: { noAudio: true },
     scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.NO_CENTER }, render: { mipmapFilter: 'LINEAR_MIPMAP_LINEAR', powerPreference: 'high-performance' }, input: { mouse: false, touch: false, keyboard: false }, scene,

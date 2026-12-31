@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { approach, clamp, lerp, type Vec } from '../core/math';
 import { armorParts, dyed, hairShown, type PartSet } from '../render/art/fighterArt';
-import { faces } from '../data';
+import { armorOf, faces, type Team } from '../data';
 import { INK, Pen } from '../render/art/Pen';
 import { buildAtlas } from '../render/art/Atlas';
 import { LIMB_TIP, weaponParts } from '../render/art/weaponArt';
@@ -20,6 +20,9 @@ export const uiParts: PartSet = {
   shadow: { box: [-40, -10, 80, 20], draw: (p) => { const g = p.c.createRadialGradient(0, 0, 2, 0, 0, 38); g.addColorStop(0, 'rgba(20,12,16,.62)'); g.addColorStop(0.55, 'rgba(20,12,16,.36)'); g.addColorStop(1, 'rgba(20,12,16,0)'); p.c.save(); p.c.scale(1, 0.24); p.c.fillStyle = g; p.c.beginPath(); p.c.arc(0, 0, 38, 0, 7); p.c.fill(); p.c.restore(); } },
 };
 export const weaponAtlas = (s: Phaser.Scene) => buildAtlas(s, 'weapons', 'weapon', { ...weaponParts, ...uiParts }, ART.scale, 2048, 1024);
+
+/** Bir zırhın bütün parçaları tek dokuda; aynı zırh ikinci kez çizilmez. */
+export const armorAtlas = (s: Phaser.Scene, id: string, team: Team, face: string, dye: string) => buildAtlas(s, `rig-${id}-${team}-${face}${dye}`, `armor/${id}`, armorParts(dyed(armorOf(id), dye), team, faces[face]), ART.scale);
 
 type Img = Phaser.GameObjects.Image;
 interface Pt { x: number; y: number; ox: number; oy: number }
@@ -48,9 +51,9 @@ export class RigRenderer {
   private sig() { const f = this.f; return `${f.armor.id}-${f.team}-${f.face}${f.dye}|${f.melee.id}|${f.bow.id}`; }
   /** Donanıma göre parça listesini kurar. Sıra = arkadan öne çizim sırası. */
   private dress() {
-    const f = this.f, key = `${f.armor.id}-${f.team}-${f.face}${f.dye}`, L = f.armor.look, hair = hairShown(L), blade = this.blade();
+    const f = this.f, L = f.armor.look, hair = hairShown(L), blade = this.blade();
     this.look = this.sig();
-    const body = buildAtlas(this.scene, `rig-${key}`, `armor/${f.armor.id}`, armorParts(dyed(f.armor, f.dye), f.team, faces[f.face]), ART.scale), w = weaponAtlas(this.scene);
+    const body = armorAtlas(this.scene, f.armor.id, f.team, f.face, f.dye), w = weaponAtlas(this.scene);
     this.root.removeAll(true); this.img = {}; this.rope = null;
     const add = (name: string, tex: string, frame: string, tint?: number) => { const i = this.scene.add.image(0, 0, tex, frame).setScale(1 / ART.scale); if (tint) i.setTint(tint); this.root.add(i); this.img[name] = i; return i; };
     // --- arka ---
@@ -114,11 +117,12 @@ export class RigRenderer {
     put('upperF', b.shoulderF, ang(b.shoulderF, b.elbowF)); put('foreF', b.elbowF, ang(b.elbowF, b.handF));
     put('pauldron', b.shoulderN, b.torso * 0.5 + (ang(b.shoulderN, b.elbowN)) * 0.45);
 
-    const inBow = f.bowT > 0.5, throwing = f.swing?.id === 'throw';
+    const inBow = f.bowT > 0.5;
     const wrist = (e: Vec, h: Vec) => { const a = ang(e, h) + HALF; return { x: e.x + Math.cos(a) * 28, y: e.y + Math.sin(a) * 28 }; };
     const hN = wrist(b.elbowN, b.handN), hF = wrist(b.elbowF, b.handF);
-    const wp = put('weapon', hN, b.weapon)!; wp.setVisible(!inBow);
-    if (throwing) { const show = f.swing!.t < 0.5; wp.setTexture('weapons', f.thrown.id).setVisible(show); } else if (wp.frame.name !== f.melee.id) wp.setTexture('weapons', f.melee.id);
+    const wp = put('weapon', { x: hN.x + Math.cos(b.weapon) * 4, y: hN.y + Math.sin(b.weapon) * 4 }, b.weapon)!; // kabza avuçta, siper yumruğun önünde kalsın
+    wp.setVisible(!inBow);
+    if (wp.frame.name !== f.melee.id) wp.setTexture('weapons', f.melee.id);
     // Kalkan: önde ya da sırtta
     put('shield', b.shield, b.shieldA)!.setVisible(!inBow);
     const back = (x0: number, y0: number) => { const c = Math.cos(b.torso), s = Math.sin(b.torso); return { x: b.hip.x + x0 * c - y0 * s, y: b.hip.y + x0 * s + y0 * c }; };
@@ -126,8 +130,10 @@ export class RigRenderer {
     // Kın ve taşınan silahlar
     const hip = back(-2, 2), sa = (f.alive ? Math.PI - 0.62 + b.torso * 0.6 : b.torso + HALF + 0.08) + f.runT * Math.sin(f.phase * 12.56) * 0.08;
     put('sheath', hip, sa)!.setVisible(this.blade());
-    if (this.blade()) put('stowW', { x: hip.x - Math.cos(sa) * 8, y: hip.y - Math.sin(sa) * 8 }, sa)!.setVisible(inBow || throwing);
-    else put('stowW', back(-14, -12), b.torso - (f.melee.art.t === 'spear' ? 1.95 : 2.1))!.setVisible(inBow || throwing);
+    if (this.blade()) { // Kınındaki kılıcın yalnız kabzası görünür
+      const h = put('stowW', { x: hip.x - Math.cos(sa) * 10, y: hip.y - Math.sin(sa) * 10 }, sa)!.setVisible(inBow), fr = h.frame, px = fr.pivotX * fr.width; h.setCrop(0, 0, px + 9 * ART.scale, fr.height);
+    }
+    else put('stowW', back(-14, -12), b.torso - (f.melee.art.t === 'spear' ? 1.95 : 2.1))!.setVisible(inBow);
     put('quiver', back(-15, 1), b.torso * 0.6 - 0.5 - this.skirtB * 0.2)!.setScale(0.82 / ART.scale);
 
     // Yay
