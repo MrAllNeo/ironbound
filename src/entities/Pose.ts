@@ -43,7 +43,7 @@ export function solvePose(f: Fighter) {
   const bob = run * Math.abs(Math.sin(f.phase * Math.PI * 2 + 0.6)) * 5;
   const back = f.vx * f.dir < -20 ? 1 : 0;
   b.hip.x = -cr * 5 - f.hurt * 5 + arm.lean * 0.18;
-  b.hip.y = -(RIG.ankle + RIG.shin + RIG.thigh - 3) + breath * 0.7 - bob + cr * 37 + f.squash * 20 + run * 4;
+  b.hip.y = -(RIG.ankle + RIG.shin + RIG.thigh - 3) + breath * 0.7 - bob + cr * 37 + f.squash * 20 + run * 4 + Math.abs(f.tilt) * 12 * (1 - air);
   const aimLean = bow * -f.localAim * 0.2;
   b.torso = 0.05 + run * (back ? -0.05 : 0.2) + cr * 0.36 + arm.lean * DEG + aimLean * (1 - cr * 0.5) - f.hurt * 0.42 + air * 0.06;
   attach(b.hip, 0, -RIG.torso, b.torso, b.neck);
@@ -60,6 +60,8 @@ export function solvePose(f: Fighter) {
     nx = lerp(nx, fn.x - 2, run); ny = fn.y * run; na = fn.a * run;
     fx = lerp(fx, ff.x + 2, run); fy = ff.y * run; fa = ff.a * run;
   }
+  // Yokuşta her ayak kendi yerine basar, kalça alçak kalan ayağa yetişir.
+  const tl = clamp(f.tilt, -1, 1) * (1 - air); ny += nx * tl; fy += fx * tl; na += Math.atan(tl); fa += Math.atan(tl);
   if (air > 0.01) {
     const up = clamp(-f.vy / 800, -1, 1);
     nx = lerp(nx, -16 - up * 8, air); ny = lerp(ny, -10 + up * 6, air); na = lerp(na, 0.55, air);

@@ -29,7 +29,7 @@ async function boot() {
   scene = new BattleScene({
     desktop, touch, sfx, set: () => save.data.set, onHud: () => ui.refresh(), onEmpty: () => ui.empty(), onWave: (n) => ui.wave(n), onFinish: (w, s) => ui.finish(w, s),
     onReady: () => { ui.attach(scene!); document.getElementById('load')!.hidden = true; },
-  }, { ...save.data.team[0] });
+  }, { ...save.data.team[0] }, save.data.dyes);
   const game = new Phaser.Game({
     type: Phaser.WEBGL, parent: box, width: Math.round(view.w * density()), height: Math.round(view.h * density()), backgroundColor: '#c4cfbd', antialias: true, banner: false, audio: { noAudio: true },
     scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.NO_CENTER }, render: { mipmapFilter: 'LINEAR_MIPMAP_LINEAR', powerPreference: 'high-performance' }, input: { mouse: false, touch: false, keyboard: false }, scene,

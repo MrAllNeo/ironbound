@@ -9,7 +9,7 @@ interface Opt { tint?: number; vx?: number; vy?: number; g?: number; drag?: numb
 /** Parçacık ve hasar yazısı havuzu. Maç sırasında yeni nesne yaratılmaz. */
 export class Effects {
   private bits: Bit[] = []; private next = 0; private notes: Note[] = []; private noteI = 0;
-  private trails: Phaser.GameObjects.Graphics; private puffT = 0; private leafT = 0;
+  private trails: Phaser.GameObjects.Graphics; private leafT = 0;
   showNumbers = true;
   /** Grafik ayarı değişince havuz yeniden boyutlanır. */
   resize(scene: Phaser.Scene, n: number) {
@@ -46,10 +46,15 @@ export class Effects {
     this.spawn('ring', x, y - 2, { tint, life: out ? 0.5 : 0.75, s0: out ? 0.5 : 1.15, s1: out ? 1.2 : 0.7, a: 0.95, flat: true, depth: 9.5 }); this.spawn('beam', x, y - 98, { tint, life: 0.42, s0: 1, s1: 1.1, a: 0.55, flat: true, depth: 9.6 });
     for (let i = 0; i < 12; i++) this.spawn('chip', x + (Math.random() - 0.5) * 60, y - Math.random() * 130, { tint, vy: -70 - Math.random() * 90, life: 0.45 + Math.random() * 0.35, s0: 0.7, s1: 0.1, a: 0.85, aim: true });
   }
+  /** Kırılan şeyden saçılan parçalar. */
+  debris(x: number, y: number, tint: number, n: number, w = 60) { for (let i = 0; i < n; i++) this.spawn('leaf', x + (Math.random() - 0.5) * w, y, { tint, vx: (Math.random() - 0.5) * 420, vy: -120 - Math.random() * 320, g: 1300, spin: (Math.random() - 0.5) * 24, life: 0.7 + Math.random() * 0.4, s0: 1.7, s1: 1, a: 1 }); }
+  burst(x: number, y: number, tint: number, n: number) { for (let i = 0; i < n; i++) this.spawn('puff', x, y, { tint, vx: (Math.random() - 0.5) * 380, vy: -80 - Math.random() * 240, g: 900, life: 0.5, s0: 0.5, s1: 0.2, a: 0.95 }); }
+  /** Yerden iki yana yayılan sarsıntı. */
+  shock(x: number, y: number, r: number) { this.spawn('ring', x, y - 2, { tint: 0xffe6bf, life: 0.4, s0: 0.5, s1: r / 24, a: 0.95, flat: true, depth: 9.5 }); for (let i = 0; i < 16; i++) { const d = i % 2 ? 1 : -1; this.spawn('puff', x + d * Math.random() * r * 0.4, y - 5, { tint: 0xcdb083, vx: d * (120 + Math.random() * r * 1.5), vy: -Math.random() * 110, drag: 2.6, life: 0.55 + Math.random() * 0.25, s0: 0.7, s1: 2, a: 0.6, depth: 8 }); } }
   aura(x: number, y: number, tint: number) { this.spawn('chip', x + (Math.random() - 0.5) * 46, y - 20 - Math.random() * 140, { tint, vy: -60 - Math.random() * 40, life: 0.5, s0: 0.6, s1: 0.1, a: 0.9, aim: true }); }
   /** Mekânın havası: yaprak, kar, kıvılcım, ateş böceği... */
-  weather(kind: string, x: number, vw: number, y: number, vh: number, chimney: number | null, dt: number) {
-    this.leafT -= dt; this.puffT -= dt; const R = Math.random, top = y - vh / 2 - 20, X = x + (R() - 0.5) * vw * 1.2;
+  weather(kind: string, x: number, vw: number, y: number, vh: number, dt: number) {
+    this.leafT -= dt; const R = Math.random, top = y - vh / 2 - 20, X = x + (R() - 0.5) * vw * 1.2;
     if (this.leafT <= 0) switch (kind) {
       case 'snow': this.leafT = 0.05; this.spawn('puff', X, top, { tint: 0xffffff, vx: -30 - R() * 40, vy: 70 + R() * 70, life: 7, s0: 0.14 + R() * 0.2, s1: 0.2, a: 0.95, depth: R() < 0.4 ? 19 : 7 }); break;
       case 'embers': this.leafT = 0.09; this.spawn('chip', X, y + vh / 2, { tint: R() < 0.5 ? 0xffa44a : 0xff7a3a, vx: (R() - 0.5) * 60, vy: -60 - R() * 90, life: 4, s0: 0.6, s1: 0.1, a: 0.9, depth: R() < 0.3 ? 19 : 7, aim: true }); break;
@@ -58,7 +63,6 @@ export class Effects {
       case 'wind': this.leafT = 0.5; this.spawn('chip', x - vw * 0.6, y + (R() - 0.7) * vh, { tint: 0xffffff, vx: 700 + R() * 300, life: 2, s0: 2.4, s1: 2.4, a: 0.22, depth: 7, aim: true }); break;
       default: this.leafT = 0.9 + R(); this.spawn('leaf', X, top, { tint: kind === 'pennant' ? [0xa63a31, 0xe2d4ae, 0x3b6592][Math.floor(R() * 3)] : [0xb98a3c, 0x8a9150, 0xa8623a][Math.floor(R() * 3)], vx: -36 - R() * 40, vy: 38 + R() * 26, spin: 1.4, life: 9, s0: 1, s1: 1, a: 0.9, depth: 7 });
     }
-    if (chimney !== null && this.puffT <= 0) { this.puffT = 0.26; this.spawn('puff', chimney, -388, { tint: 0x8d857c, vx: -14 - R() * 14, vy: -40, life: 3.4, s0: 1, s1: 4.4, a: 0.3, depth: 5 }); }
   }
   /** Silahın geçtiği yayı ince, soluk bir iz olarak çizer. */
   trail(clear: boolean, pts: Vec[], tint: number, a: number) {

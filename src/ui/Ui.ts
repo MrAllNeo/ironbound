@@ -1,15 +1,16 @@
-import { arenaOf, armorOf, balance, boosts, bowOf, campaign, meleeOf, modes, slotItems, squad, story, thrownOf, throwns, type Loadout, type ModeId, type Slot } from '../data';
+import { TEAMS, arenaOf, arenas, armorOf, balance, boosts, bowOf, campaign, meleeOf, modes, slotItems, squad, story, thrownOf, throwns, type Loadout, type ModeId, type Slot } from '../data';
 import type { BattleScene, Stats } from '../render/BattleScene';
 import type { TouchInput } from '../input/TouchInput';
 import type { DesktopInput } from '../input/DesktopInput';
 import type { Sfx } from '../audio/Sfx';
 import type { Music } from '../audio/Music';
-import type { SaveManager } from '../storage/save';
+import { DYE_LIST, FORMATS, type SaveManager } from '../storage/save';
 import { createMatch, rewardFor, type Request } from '../game/match';
 import { drawFace, drawIcon, drawPanel } from '../render/art/portrait';
+import { mix } from '../render/art/Pen';
 import { getLang, setLang, t } from './i18n';
 
-type Screen = 'home' | 'map' | 'armory' | 'modes' | 'settings' | 'help';
+type Screen = 'home' | 'map' | 'armory' | 'modes' | 'brawl' | 'settings' | 'help';
 type Tab = Slot | 'boost';
 const TABS: Tab[] = ['armor', 'melee', 'bow', 'thrown', 'boost'], MODES: ModeId[] = ['paladin', 'archer', 'king'];
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
@@ -21,12 +22,16 @@ const I = { gold: '<svg class="coin" viewBox="0 0 24 24"><circle cx="12" cy="12"
 const versus = (a: number, b: number) => (getLang() === 'tr' ? `${a}'${['e', 'e', 'ye', 'e', 'e'][a]} ${b}` : `${a} vs ${b}`);
 /** Android kabuğunun köprüsü; tarayıcıda yoktur. */
 interface Shell { saveFile(name: string, text: string): void; quit(): void }
+/** Maçtaki takımların kalabalığı: iki takım varsa "2'ye 3", daha çoksa "1v2v2". */
+const sides = (allies: number, foes: { team?: string }[]) => { const n = TEAMS.map((k, i) => (i ? foes.filter((f) => (f.team ?? 'red') === k).length : allies + 1)).filter(Boolean); return n.length > 2 ? n.join('v') : versus(n[0], n[1]); };
+/** Gece ve mağara arenalarının rengi, üstündeki yazı okunacak kadar açılır. */
+const soft = (c: string) => mix(c, '#f2e6c6', 0.48);
 const shell = () => (window as unknown as { OrsApp?: Shell }).OrsApp;
 const framed = window.self !== window.top;
 
 export class Ui {
   private menu = $('#menu'); private hud = $('#hud'); private modal = $('#modal'); private busy = $('#load'); private toastEl = $('#toast'); private scene!: BattleScene; private sig = ''; private screen: Screen = 'home';
-  private who = 0; private tab: Tab = 'armor'; private pick = ''; private node = 0; private req: Request = { kind: 'practice' }; private toastT = 0; private onBack: (() => void) | null = null;
+  private who = 0; private tab: Tab = 'armor'; private pick = ''; private node = 0; private round = 0; private req: Request = { kind: 'practice' }; private toastT = 0; private onBack: (() => void) | null = null;
   constructor(private save: SaveManager, private sfx: Sfx, private music: Music, private touch: TouchInput, private desktop: DesktopInput) {
     setLang(this.S.set.lang); this.applySettings();
     this.menu.onclick = (e) => this.click(e); this.menu.oninput = (e) => this.input(e);
@@ -40,37 +45,47 @@ export class Ui {
 
   // ---------------- Menü ekranları ----------------
   private open(s: Screen, keep = '') {
-    const was = this.screen; this.screen = s; if (s === 'armory' && was !== 'armory') { this.who = 0; this.tab = 'armor'; this.pick = this.S.team[0].armor; } if (s === 'map') this.node = was === 'map' ? this.node : Math.min(this.S.cleared, campaign.length - 1);
-    if (was === 'armory' && s !== 'armory') this.model(); const head = s === 'home' ? '' : `<button class="ic back" data-go="home" aria-label="${t('back')}">${I.back}</button><h2>${t({ map: 'stages', armory: 'armory', modes: 'freeModes', settings: 'settings', help: 'help' }[s as 'map'])}</h2>`;
+    const was = this.screen; this.screen = s; if (s === 'armory' && was !== 'armory') { this.who = 0; this.tab = 'armor'; this.pick = this.S.team[0].armor; } if (s === 'map') { if (was !== 'map') this.round = this.S.cleared >= campaign.length ? 1 : 0; this.node = was === 'map' ? this.node : Math.min(this.done, campaign.length - 1); }
+    if (was === 'armory' && s !== 'armory') this.model(); const head = s === 'home' ? '' : `<button class="ic back" data-go="home" aria-label="${t('back')}">${I.back}</button><h2>${t({ map: 'stages', armory: 'armory', modes: 'freeModes', settings: 'settings', help: 'help', brawl: 'brawl' }[s as 'map'])}</h2>`;
     const scroll = this.menu.querySelector('.scroll')?.scrollTop ?? 0;
     this.menu.className = s; this.menu.innerHTML = `<header>${s === 'home' ? `<div><h1>${t('title')}</h1><p>${t('sub')}</p></div>` : head}<span class="gold">${I.gold}<b>${this.S.gold}</b></span></header>${this[s]()}`;
     if (was === s) { const el = this.menu.querySelector('.scroll'); if (el) el.scrollTop = scroll; }
     this.menu.querySelectorAll<HTMLCanvasElement>('canvas[data-ic]').forEach((c) => { const [k, id] = c.dataset.ic!.split(':'); drawIcon(c, k as Slot, id, +(c.dataset.px ?? 40)); });
     this.menu.querySelectorAll<HTMLCanvasElement>('canvas[data-face]').forEach((c) => { const [f, a] = c.dataset.face!.split(':'); drawFace(c, f, a, 40); });
-    this.onBack = s === 'home' ? null : () => this.open('home'); if (keep) this.menu.querySelector<HTMLElement>(keep)?.focus({ preventScroll: true });
+    this.onBack = s === 'home' ? null : () => this.open(s === 'brawl' ? 'modes' : 'home'); if (keep) this.menu.querySelector<HTMLElement>(keep)?.focus({ preventScroll: true });
     if (was !== s) this.menu.querySelector('.now')?.scrollIntoView({ block: 'center' });
   }
+  /** Seçili turda geçilen bölüm sayısı. */
+  private get done() { return this.round ? this.S.cleared2 : this.S.cleared; }
   private home() {
-    const n = this.S.cleared, done = n >= campaign.length, st = campaign[Math.min(n, campaign.length - 1)];
-    return `<nav class="main"><button class="go big" data-act="continue"><strong>${t(done ? 'playDone' : n ? 'play' : 'playNew')}</strong><small>${done ? '' : `${this.nodeName(n)} · ${arenaName(st.arena)} · ${versus(st.allies + 1, st.foes.length)}`}</small></button>
+    const two = this.S.cleared >= campaign.length, n = two ? this.S.cleared2 : this.S.cleared, done = n >= campaign.length, st = campaign[Math.min(n, campaign.length - 1)];
+    return `<nav class="main"><button class="go big" data-act="continue"><strong>${t(done ? 'playDone' : two ? 'cup2' : n ? 'play' : 'playNew')}</strong><small>${done ? '' : `${this.nodeName(n)} · ${arenaName(st.arena)} · ${sides(st.allies, st.foes)}`}</small></button>
       ${[['map', 'stages'], ['armory', 'armory'], ['modes', 'freeModes'], ['settings', 'settings'], ['help', 'help']].map(([s, k]) => `<button class="plain" data-go="${s}">${t(k)}</button>`).join('')}${document.fullscreenEnabled && !shell() ? `<button class="plain" data-act="full">${t('full')}</button>` : `<button class="plain" data-act="practice">${t('practice')}</button>`}</nav>`;
   }
   private nodeName(i: number) { const boss = campaign[i]?.boss; return boss ? t('bossN') : t('stageN', { n: campaign.slice(0, i + 1).filter((s) => !s.boss).length }); }
   private map() {
-    const S = this.S, i = this.node, st = campaign[i], open = i <= S.cleared, first = i >= S.cleared, pay = Math.round(st.reward * (first ? 1 : balance.economy.replayShare));
-    return `<div class="split"><ol class="nodes scroll">${campaign.map((s, k) => { const sky = arenaOf(s.arena).theme.sky; return `<li><button data-node="${k}" aria-pressed="${k === i}" class="${s.boss ? 'boss ' : ''}${k < S.cleared ? 'done' : k === S.cleared ? 'now' : 'shut'}" style="--a:${sky[0]};--b:${sky[2]}"><b>${s.boss ? '★' : campaign.slice(0, k + 1).filter((q) => !q.boss).length}</b><small>${arenaName(s.arena)}</small>${k < S.cleared ? I.check : k > S.cleared ? I.lock : ''}</button></li>`; }).join('')}</ol>
-      <section class="sheet info"><h3>${st.boss ? t(st.foes[0].name!) : this.nodeName(i)}</h3><p>${arenaName(st.arena)} · ${versus(st.allies + 1, st.foes.length)} · ${t('goalN', { n: st.goal })}</p><div class="foes">${st.foes.map((f) => `<span><canvas data-ic="armor:${f.gear.armor}"></canvas><canvas data-ic="${f.style === 'archer' ? 'bow:' + f.gear.bow : 'melee:' + f.gear.melee}"></canvas></span>`).join('')}</div>
+    const S = this.S, D = this.done, i = this.node, st = campaign[i], open = i <= D, first = i >= D, pay = Math.round(st.reward * (this.round ? balance.forge.round2.reward : 1) * (first ? 1 : balance.economy.replayShare));
+    const cups = S.cleared >= campaign.length ? `<div class="seg cups" role="group">${[0, 1].map((k) => `<button data-round="${k}" aria-pressed="${k === this.round}">${t(k ? 'cup2' : 'cup1')}</button>`).join('')}</div>` : '';
+    return `${cups}<div class="split"><ol class="nodes scroll">${campaign.map((s, k) => { const sky = arenaOf(s.arena).theme.sky; return `<li><button data-node="${k}" aria-pressed="${k === i}" class="${s.boss ? 'boss ' : ''}${k < D ? 'done' : k === D ? 'now' : 'shut'}" style="--a:${soft(sky[0])};--b:${soft(sky[2])}"><b>${s.boss ? '★' : campaign.slice(0, k + 1).filter((q) => !q.boss).length}</b><small>${arenaName(s.arena)}</small>${k < D ? I.check : k > D ? I.lock : ''}</button></li>`; }).join('')}</ol>
+      <section class="sheet info"><h3>${st.boss ? t(st.foes[0].name!) : this.nodeName(i)}</h3><p>${arenaName(st.arena)} · ${sides(st.allies, st.foes)} · ${t('goalN', { n: st.goal })}</p>${st.foes.some((f) => f.team) ? `<p>${t('ffa_d')}</p>` : ''}<div class="foes">${st.foes.map((f) => `<span><canvas data-ic="armor:${f.gear.armor}"></canvas><canvas data-ic="${f.style === 'archer' ? 'bow:' + f.gear.bow : 'melee:' + f.gear.melee}"></canvas></span>`).join('')}</div>
       <p class="pay">${t(first ? 'reward' : 'again2')} ${I.gold}<b>${pay}</b></p><button class="go" data-act="stage" ${open ? '' : 'disabled'}>${open ? t('start') : t('locked')}</button></section></div>`;
   }
-  private modes() { return `<div class="cards">${MODES.map((m) => `<section class="sheet"><h3>${t(m === 'king' ? 'king_m' : m)}</h3><p>${t(m + '_d')}</p><p class="best">${arenaName(modes[m].arena)} · ${t('best', { n: this.S.best[m] })}</p><div class="two"><button class="go" data-mode="${m}">${t('start')}</button><button class="plain" data-share="${m}" ${this.S.best[m] ? '' : 'disabled'}>${t('share')}</button></div></section>`).join('')}</div>`; }
-  private help() { return `<section class="sheet wide scroll"><ul class="tips">${[1, 2, 3, 4, 5, 6].map((i) => `<li>${t('help' + i)}</li>`).join('')}</ul><p class="keys">${t(coarse() ? 'touchTip' : 'keys')}</p><button class="plain" data-act="practice">${t('practice')}</button></section>`; }
+  private modes() { return `<div class="cards">${MODES.map((m) => `<section class="sheet"><h3>${t(m === 'king' ? 'king_m' : m)}</h3><p>${t(m + '_d')}</p><p class="best">${arenaName(modes[m].arena)} · ${t('best', { n: this.S.best[m] })}</p><div class="two"><button class="go" data-mode="${m}">${t('start')}</button><button class="plain" data-share="${m}" ${this.S.best[m] ? '' : 'disabled'}>${t('share')}</button></div></section>`).join('')}<section class="sheet"><h3>${t('brawl')}</h3><p>${t('brawl_d')}</p><p class="best">${arenaName(this.S.brawl.arena)} · ${this.S.brawl.sizes.join('v')}</p><div class="two"><button class="go" data-go="brawl">${t('setup')}</button></div></section></div>`; }
+  /** Serbest kapışma ayarı: arena, takım düzeni, hedef ve zorluk. */
+  private brawl() {
+    const B = this.S.brawl, seg = (k: string, opts: [string, string][], cur: string) => `<div class="seg wrap" role="group" aria-label="${t(k)}">${opts.map(([v, l]) => `<button data-br="${k}:${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`;
+    return `<div class="split"><ol class="nodes scroll">${arenas.map((a) => `<li><button data-br="arena:${a.id}" aria-pressed="${a.id === B.arena}" class="done" style="--a:${soft(a.theme.sky[0])};--b:${soft(a.theme.sky[2])}"><small>${arenaName(a.id)}</small></button></li>`).join('')}</ol>
+      <section class="sheet info"><h3>${t('teamsN')}</h3>${seg('sizes', FORMATS.map((f) => [f.join('v'), f.join('v')]), B.sizes.join('v'))}<h3>${t('goalW')}</h3>${seg('goal', [['3', '3'], ['5', '5'], ['8', '8'], ['12', '12']], String(B.goal))}<h3>${t('foeSkill')}</h3>${seg('skill', [['0.2', t('easy')], ['0.45', t('mid')], ['0.75', t('hard')]], String(B.skill))}<button class="go" data-act="brawl">${t('start')}</button></section></div>`;
+  }
+  private help() { return `<section class="sheet wide scroll"><ul class="tips">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `<li>${t('help' + i)}</li>`).join('')}</ul><p class="keys">${t(coarse() ? 'touchTip' : 'keys')}</p><button class="plain" data-act="practice">${t('practice')}</button></section>`; }
 
   private gearOf(who: number): Loadout { return this.S.team[who]; }
-  private model() { const id = this.who ? squad[this.who - 1].id : 'hero'; this.scene.showMenu({ ...this.gearOf(this.who) }, id); }
+  private model() { const id = this.who ? squad[this.who - 1].id : 'hero'; this.scene.showMenu({ ...this.gearOf(this.who) }, id, this.S.dyes); }
   private facts(tab: Tab, id: string): [string, string, number][] {
-    if (tab === 'armor') { const a = armorOf(id); return [[t('defense'), String(a.defense), a.defense], [t('speed'), t(a.speed), balance.speed[a.speed]], [t('block'), `%${Math.round(a.shield.block * 100)}`, a.shield.block]]; }
-    if (tab === 'melee') { const m = meleeOf(id); return [[t('damage'), String(m.damage), m.damage], [t('hit'), `%${m.hit}`, m.hit], [t('reach'), String(m.length), m.length], [t('rate'), `${m.time.toFixed(2)} ${t('sec')}`, -m.time]]; }
-    if (tab === 'bow') { const b = bowOf(id); return [[t('damage'), String(b.damage), b.damage], [t('hit'), `%${b.hit}`, b.hit], [t('draw'), `${b.draw.toFixed(2)} ${t('sec')}`, -b.draw]]; }
+    const up = 1 + (this.S.forge[id] ?? 0) * balance.forge.perLevel, k = (n: number) => Math.round(n * up);
+    if (tab === 'armor') { const a = armorOf(id); return [[t('defense'), String(k(a.defense)), k(a.defense)], [t('speed'), t(a.speed), balance.speed[a.speed]], [t('block'), `%${Math.round(a.shield.block * 100)}`, a.shield.block]]; }
+    if (tab === 'melee') { const m = meleeOf(id); return [[t('damage'), String(k(m.damage)), k(m.damage)], [t('hit'), `%${m.hit}`, m.hit], [t('reach'), String(m.length), m.length], [t('rate'), `${m.time.toFixed(2)} ${t('sec')}`, -m.time]]; }
+    if (tab === 'bow') { const b = bowOf(id); return [[t('damage'), String(k(b.damage)), k(b.damage)], [t('hit'), `%${b.hit}`, b.hit], [t('draw'), `${b.draw.toFixed(2)} ${t('sec')}`, -b.draw]]; }
     const q = thrownOf(id); return [[t('damage'), String(q.damage), q.damage], [t('hit'), `%${q.hit}`, q.hit], [t('ammo'), String(q.ammo), q.ammo]];
   }
   private armory() {
@@ -85,8 +100,11 @@ export class Ui {
     else if (tab === 'thrown') act = (worn ? `<span class="tag">${t('worn')}</span>` : `<button class="plain" data-act="equip">${t('equip')}</button>`) + (this.who ? '' : buy(t('pack', { n: thrownOf(id).pack })));
     else if (worn) act = `<span class="tag">${t('worn')}</span>`; else act = free > 0 ? `<button class="go" data-act="equip">${t('equip')}</button>` : buy(own ? t('buyMore') : t('buy'));
     if (tab === 'armor' && !this.who && own > 0 && !worn) { const on = S.wardrobe.includes(id); act += `<button class="plain" data-act="carry" aria-pressed="${on}">${on ? t('carried', { n: S.wardrobe.length }) : t('carry')}</button>`; }
-    return `<section class="sheet shop">${members}${bar}<div class="grid scroll">${slotItems[tab].map((x) => { const lock = x.tier > S.cleared, n = tab === 'thrown' ? S.stock[x.id] ?? 0 : S.owned[x.id] ?? 0; return `<button data-pick="${x.id}" aria-pressed="${x.id === id}" aria-label="${t(x.id)}" class="${lock ? 'shut' : ''} ${g[tab] === x.id ? 'worn' : ''}"><canvas data-ic="${tab}:${x.id}" data-px="62"></canvas><small>${lock ? I.lock : n && tab === 'thrown' ? '×' + n : n ? I.check : x.price}</small></button>`; }).join('')}</div>
-      <div class="detail"><div class="what"><strong>${t(id)}</strong><span>${facts}</span></div><div class="acts">${act}</div></div></section>`;
+    // Ocak ve boyahane: sahip olunan parça güçlendirilir, zırh boyanır.
+    const lvl = S.forge[id] ?? 0, fc = own > 0 && !shut ? this.save.forgeCost(tab, id) : null; if (fc !== null) act += `<button class="plain" data-act="forge" ${S.gold < fc ? 'disabled' : ''}>${t('forge')} ${I.gold}${fc}</button>`;
+    const trait = tab === 'melee' ? meleeOf(id).trait : 'none', dyes = tab === 'armor' && own > 0 ? `<div class="dyes" role="group" aria-label="${t('dye')}">${DYE_LIST.map((d) => `<button data-dye="${d.col}" aria-pressed="${(S.dyes[id] ?? '') === d.col}" aria-label="${t(d.id)}${d.price ? ' ' + d.price : ''}" title="${t(d.id)}" style="--c:${d.col || armorOf(id).look.main}" ${S.gold < d.price && (S.dyes[id] ?? '') !== d.col ? 'disabled' : ''}><small>${d.price || ''}</small></button>`).join('')}</div>` : '';
+    return `<section class="sheet shop">${members}${bar}<div class="grid scroll">${slotItems[tab].map((x) => { const lock = x.tier > S.cleared, n = tab === 'thrown' ? S.stock[x.id] ?? 0 : S.owned[x.id] ?? 0; return `<button data-pick="${x.id}" aria-pressed="${x.id === id}" aria-label="${t(x.id)}" class="${lock ? 'shut' : ''} ${g[tab] === x.id ? 'worn' : ''}"><canvas data-ic="${tab}:${x.id}" data-px="62"></canvas><small>${lock ? I.lock : n && tab === 'thrown' ? '×' + n : n ? (S.forge[x.id] ? '+' + S.forge[x.id] : I.check) : x.price}</small></button>`; }).join('')}</div>
+      <div class="detail"><div class="what"><strong>${t(id)}${lvl ? ` <em>+${lvl}</em>` : ''}</strong><span>${facts}</span>${trait !== 'none' ? `<span class="trait">${t('tr_' + trait)}</span>` : ''}</div><div class="acts">${act}</div>${dyes}</div></section>`;
   }
   private settings() {
     const s = this.S.set, seg = (k: string, opts: [string | number, string][], cur: string | number) => `<div class="seg" role="group" aria-label="${t(k)}">${opts.map(([v, l]) => `<button data-set="${k}:${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`, row = (k: string, c: string, d = '') => `<div class="set"><label>${t(k)}${d ? `<small>${d}</small>` : ''}</label>${c}</div>`;
@@ -99,6 +117,9 @@ export class Ui {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button'); if (!b || b.disabled) return; this.wake(); const d = b.dataset, S = this.S; if (d.act !== 'buy' && !d.boost) this.sfx.play('click');
     if (d.go) return this.open(d.go as Screen);
     if (d.node) { this.node = +d.node; return this.open('map', `[data-node="${d.node}"]`); }
+    if (d.round) { this.round = +d.round; this.node = Math.min(this.done, campaign.length - 1); return this.open('map', `[data-round="${d.round}"]`); }
+    if (d.br) { const [k, v] = d.br.split(':'), B = S.brawl; if (k === 'arena') B.arena = v; else if (k === 'sizes') B.sizes = v.split('v').map(Number); else if (k === 'goal') B.goal = +v; else B.skill = +v; this.save.write(); return this.open('brawl', `[data-br="${d.br}"]`); }
+    if (d.dye !== undefined) { if (this.save.dye(this.pick, d.dye)) this.sfx.play('splash'); this.model(); this.try_(); return this.open('armory', `[data-dye="${d.dye}"]`); }
     if (d.mode) return this.launch({ kind: 'mode', id: d.mode as ModeId });
     if (d.share) { const m = d.share as ModeId; return this.copy(t('shareText', { m: t(m === 'king' ? 'king_m' : m), n: S.best[m] })); }
     if (d.who) { this.who = +d.who; if (this.tab === 'boost') this.tab = 'armor'; this.pick = this.gearOf(this.who)[this.tab as Slot]; this.model(); return this.open('armory', `[data-who="${d.who}"]`); }
@@ -108,8 +129,9 @@ export class Ui {
     if (d.flip) { const k = d.flip as 'arrows'; S.set[k] = !S.set[k]; this.save.write(); return this.open('settings', `[data-flip="${k}"]`); }
     if (d.set) { const [k, v] = d.set.split(':'); if (k === 'quality') { S.set.quality = +v as 0; this.model(); } else if (k === 'level') S.set.level = v as 'classic'; else { S.set.lang = v as 'tr'; setLang(S.set.lang); } this.save.write(); return this.open('settings', `[data-set="${d.set}"]`); }
     switch (d.act) {
-      case 'continue': return this.launch({ kind: 'stage', index: S.cleared >= campaign.length ? 0 : S.cleared });
-      case 'stage': return this.launch({ kind: 'stage', index: this.node }); case 'practice': return this.launch({ kind: 'practice' }); case 'full': return this.full();
+      case 'continue': { const two = S.cleared >= campaign.length, n = two ? S.cleared2 : S.cleared; return this.launch({ kind: 'stage', index: n >= campaign.length ? 0 : n, round: two ? 1 : 0 }); }
+      case 'stage': return this.launch({ kind: 'stage', index: this.node, round: this.round }); case 'brawl': return this.launch({ kind: 'brawl', ...S.brawl, sizes: [...S.brawl.sizes] });
+      case 'forge': if (this.save.forgeUp(this.tab as Slot, this.pick)) { this.sfx.play('clang'); this.try_(); } return this.open('armory', '[data-act="forge"]'); case 'practice': return this.launch({ kind: 'practice' }); case 'full': return this.full();
       case 'buy': { const s = this.tab as Slot; if (this.save.buy(s, this.pick)) { this.sfx.play('coin'); if (s !== 'thrown') { this.save.equip(this.who, s, this.pick); this.try_(); } } return this.open('armory', '[data-act]'); }
       case 'equip': this.save.equip(this.who, this.tab as Slot, this.pick); this.sfx.play('armor'); this.try_(); return this.open('armory');
       case 'carry': { const w = S.wardrobe, i = w.indexOf(this.pick); if (i >= 0) w.splice(i, 1); else { if (w.length >= 3) w.splice(w.findIndex((x) => x !== S.team[0].armor), 1); w.push(this.pick); } this.save.write(); return this.open('armory', '[data-act="carry"]'); }
@@ -139,13 +161,13 @@ export class Ui {
     const end = () => { this.sfx.play('click'); this.modal.hidden = true; this.modal.onclick = null; this.onBack = null; done(); }; this.modal.onclick = end; this.onBack = end; $('button', this.modal).focus({ preventScroll: true });
   }
   private begin(req: Request) {
-    this.req = req; this.menu.hidden = true; this.modal.hidden = true; this.busy.querySelector('p')!.textContent = req.kind === 'stage' ? arenaName(campaign[req.index].arena) : t('loading'); this.busy.hidden = false;
+    this.req = req; this.menu.hidden = true; this.modal.hidden = true; this.busy.querySelector('p')!.textContent = req.kind === 'stage' ? arenaName(campaign[req.index].arena) : req.kind === 'brawl' ? arenaName(req.arena) : t('loading'); this.busy.hidden = false;
     // Yükleme yazısı ekrana gelsin diye arena çizimi bir kare sonra başlar.
     requestAnimationFrame(() => setTimeout(() => { const m = createMatch(req, this.S); this.scene.start(m); this.buildHud(); this.music.setDuck(false); this.music.play(m.music); this.busy.hidden = true; }, 30));
   }
   private buildHud() {
-    const s = this.scene, m = s.match!, S = this.S, mode = this.req.kind === 'mode', prac = this.req.kind === 'practice', foeName = m.duel && !prac ? t(m.rivals[0].name) : t('theirs'), right = m.duel || m.world.king; this.sig = ''; this.hud.hidden = false; this.touch.el.hidden = !(this.touch.active || coarse()); this.hud.classList.toggle('touching', !this.touch.el.hidden);
-    this.hud.innerHTML = `<div class="plate">${mode ? `<b id="s1">0</b><span>${t('kills')}</span>` : `<span class="b">${t(m.duel ? 'you' : 'ours')}</span><b id="s1">0</b><i></i><b id="s2">0</b><span class="r">${foeName}</span>`}</div>
+    const s = this.scene, m = s.match!, S = this.S, mode = this.req.kind === 'mode', prac = this.req.kind === 'practice', foeName = m.duel && !prac ? t(m.rivals[0].name) : t('theirs'), right = m.duel || m.world.king, many = m.world.teams.length > 2; this.sig = ''; this.hud.hidden = false; this.touch.el.hidden = !(this.touch.active || coarse()); this.hud.classList.toggle('touching', !this.touch.el.hidden);
+    this.hud.innerHTML = `<div class="plate">${mode ? `<b id="s1">0</b><span>${t('kills')}</span>` : many ? `${m.world.teams.map((k) => `<span class="tm ${k}">${k === 'blue' ? t('ours') : ''}<b data-t="${k}">0</b></span>`).join('')}<small>/ ${m.world.goal}</small>` : `<span class="b">${t(m.duel ? 'you' : 'ours')}</span><b id="s1">0</b><i></i><b id="s2">0</b><span class="r">${foeName}</span>`}</div>
       <div class="hp me"><i></i></div>${right ? `<div class="hp ${m.world.king ? 'king' : 'foe'}"><i></i><span>${m.world.king ? t('kingN') : ''}</span></div>` : ''}<button class="ic pz" aria-label="${t('pause')}">${I.pause}</button>
       <div class="quick">${S.wardrobe.length > 1 ? `<button class="q" data-q="armor" aria-label="${t('swapArmor')}"><canvas></canvas><kbd>B</kbd></button>` : ''}${boosts.map((b, i) => `<button class="q" data-q="boost" data-i="${i + 1}" aria-label="${t(b.id)}"><canvas></canvas><b></b><kbd>${i + 1}</kbd></button>`).join('')}</div>
       <div class="kit"><div class="slot" id="k1"><canvas></canvas></div><div class="slot" id="k2"><canvas></canvas><b></b></div></div><p class="tip"></p>`;
@@ -157,8 +179,8 @@ export class Ui {
   refresh() {
     const s = this.scene, m = s?.match; if (!m || this.hud.hidden) return; const p = s.player, q = m.world.king ?? m.rivals[0], W = m.world, ammo = p.ammo[p.thrown.id], K = p.role.kits ?? [0, 0, 0];
     const el = this.hud.querySelectorAll<HTMLElement>('.q[data-i]'); boosts.forEach((b, i) => el[i]?.style.setProperty('--p', String(Math.ceil((p.boost[b.id] / b.time) * 100))));
-    const sig = [W.score.blue, W.score.red, Math.round(p.hp), Math.round(q?.hp ?? 0), p.mode, p.armor.id, p.thrown.id, ammo, K.join(), this.touch.el.hidden].join(); if (sig === this.sig) return; this.sig = sig;
-    $('#s1').textContent = String(W.score.blue); const s2 = this.hud.querySelector('#s2'); if (s2) s2.textContent = String(W.score.red); $('.hp.me i', this.hud).style.transform = `scaleX(${p.hp / p.maxHp})`; const o = this.hud.querySelector<HTMLElement>('.hp.foe i, .hp.king i'); if (o && q) o.style.transform = `scaleX(${q.hp / q.maxHp})`;
+    const sig = [W.score.blue, W.score.red, W.score.gold, W.score.green, Math.round(p.hp), Math.round(q?.hp ?? 0), p.mode, p.armor.id, p.thrown.id, ammo, K.join(), this.touch.el.hidden].join(); if (sig === this.sig) return; this.sig = sig;
+    this.hud.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => (b.textContent = String(W.score[b.dataset.t as 'red']))); const s1 = this.hud.querySelector('#s1'); if (s1) s1.textContent = String(W.score.blue); const s2 = this.hud.querySelector('#s2'); if (s2) s2.textContent = String(W.score.red); $('.hp.me i', this.hud).style.transform = `scaleX(${p.hp / p.maxHp})`; const o = this.hud.querySelector<HTMLElement>('.hp.foe i, .hp.king i'); if (o && q) o.style.transform = `scaleX(${q.hp / q.maxHp})`;
     const bow = p.mode === 'bow', now: [Slot, string] = bow ? ['bow', p.bow.id] : ['melee', p.melee.id], other: [Slot, string] = bow ? ['melee', p.melee.id] : ['bow', p.bow.id], off = bow || ammo < 1;
     drawIcon($<HTMLCanvasElement>('#k1 canvas'), ...now, 46); drawIcon($<HTMLCanvasElement>('#k2 canvas'), 'thrown', p.thrown.id, 46); $('#k2 b').textContent = String(ammo); $('#k2').classList.toggle('off', off);
     const ar = this.hud.querySelector<HTMLCanvasElement>('.q[data-q="armor"] canvas'); if (ar) { const w = p.role.wardrobe!; drawIcon(ar, 'armor', w[(w.indexOf(p.armor.id) + 1) % w.length], 34); }
@@ -175,12 +197,13 @@ export class Ui {
   }
   private resume() { this.modal.hidden = true; this.onBack = null; this.music.setDuck(false); this.scene.enter('fight'); this.touch.el.hidden = !this.hud.classList.contains('touching'); }
   finish(won: boolean, st: Stats) {
-    const m = this.scene.match!, S = this.S, r = this.req, W = m.world, me = m.player, pct = st.tries ? Math.min(100, Math.round((st.hits / st.tries) * 100)) : 0, gold = rewardFor(r, won, me.score, st.heads, S.cleared), notes: string[] = []; S.gold += gold; let next = false, ending = false, title = won ? t('won') : t('lost');
-    if (r.kind === 'stage' && won && r.index >= S.cleared) { S.cleared = r.index + 1; const n = S.cleared; if (Object.values(slotItems).some((l) => l.some((x) => x.tier === n))) notes.push(t('newItems')); const q = squad.find((x) => x.from === n); if (q) notes.push(t('newMate', { n: t(q.id) })); ending = n >= campaign.length && !S.seen.includes('end'); }
+    const m = this.scene.match!, S = this.S, r = this.req, W = m.world, me = m.player, pct = st.tries ? Math.min(100, Math.round((st.hits / st.tries) * 100)) : 0, gold = rewardFor(r, won, me.score, st.heads, r.kind === 'stage' && r.round ? S.cleared2 : S.cleared), notes: string[] = []; S.gold += gold; let next = false, ending = false, title = won ? t('won') : t('lost');
+    if (r.kind === 'stage' && r.round && won && r.index >= S.cleared2) { S.cleared2 = r.index + 1; if (S.cleared2 >= campaign.length) notes.push(t('cupWon')); }
+    if (r.kind === 'stage' && !r.round && won && r.index >= S.cleared) { S.cleared = r.index + 1; const n = S.cleared; if (Object.values(slotItems).some((l) => l.some((x) => x.tier === n))) notes.push(t('newItems')); const q = squad.find((x) => x.from === n); if (q) notes.push(t('newMate', { n: t(q.id) })); ending = n >= campaign.length && !S.seen.includes('end'); if (n >= campaign.length) notes.push(t('cupOpen')); }
     if (r.kind === 'stage' && won && r.index + 1 < campaign.length) next = true;
     if (r.kind === 'mode') { title = t('over'); if (W.score.blue > S.best[r.id]) { S.best[r.id] = W.score.blue; notes.unshift(t('record')); } }
     this.save.write(); this.music.setDuck(true);
-    const body = `<p class="score">${r.kind === 'mode' ? `<b>${W.score.blue}</b><small>${t('kills')}</small>` : `<b class="b">${W.score.blue}</b><b class="r">${W.score.red}</b>`}</p><dl><div><dt>${t('hits')}</dt><dd>%${pct}</dd></div><div><dt>${t('heads')}</dt><dd>${st.heads}</dd></div><div><dt>${t('blocks')}</dt><dd>${st.blocks}</dd></div></dl>${gold ? `<p class="earn">${I.gold}${t('earned', { n: gold })}</p>` : ''}${notes.map((n) => `<p class="news">${n}</p>`).join('')}`;
+    const body = `<p class="score">${r.kind === 'mode' ? `<b>${W.score.blue}</b><small>${t('kills')}</small>` : W.teams.map((k) => `<b class="c-${k}">${W.score[k]}</b>`).join('')}</p><dl><div><dt>${t('hits')}</dt><dd>%${pct}</dd></div><div><dt>${t('heads')}</dt><dd>${st.heads}</dd></div><div><dt>${t('blocks')}</dt><dd>${st.blocks}</dd></div></dl>${gold ? `<p class="earn">${I.gold}${t('earned', { n: gold })}</p>` : ''}${notes.map((n) => `<p class="news">${n}</p>`).join('')}`;
     const show = () => this.dialog(title, body, next ? [['next', t('nextStage')], ['armory', t('armory')], ['again', t('again')]] : [['again', t('again')], ['armory', t('armory')], ['quit', t('menu')]], () => this.leave());
     if (ending) this.comic('end', () => { S.seen.push('end'); this.save.write(); show(); }); else show();
   }
@@ -188,7 +211,7 @@ export class Ui {
   private dialog(title: string, body: string, acts: [string, string][], back: () => void) {
     this.touch.el.hidden = true; this.modal.className = ''; this.modal.innerHTML = `<div class="box" role="dialog" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${body}<div class="acts">${acts.map(([a, l], i) => `<button data-a="${a}" class="${i ? 'plain' : 'go'}">${l}</button>`).join('')}</div></div>`; this.modal.hidden = false; this.onBack = back;
     const born = performance.now(); // maç bitince basılı kalan tuş ekranı hemen kapatmasın
-    this.modal.onclick = (e) => { if (performance.now() - born < 450) return; const a = (e.target as HTMLElement).closest<HTMLElement>('button')?.dataset.a; if (!a) return; this.sfx.play('click'); this.onBack = null; if (a === 'resume') this.resume(); else if (a === 'again') this.begin(this.req); else if (a === 'next') { this.hud.hidden = true; this.launch({ kind: 'stage', index: (this.req as { index: number }).index + 1 }); } else this.leave(a === 'armory' ? 'armory' : 'home'); };
+    this.modal.onclick = (e) => { if (performance.now() - born < 450) return; const a = (e.target as HTMLElement).closest<HTMLElement>('button')?.dataset.a; if (!a) return; this.sfx.play('click'); this.onBack = null; if (a === 'resume') this.resume(); else if (a === 'again') this.begin(this.req); else if (a === 'next') { this.hud.hidden = true; this.launch({ kind: 'stage', index: (this.req as { index: number }).index + 1, round: (this.req as { round?: number }).round }); } else this.leave(a === 'armory' ? 'armory' : 'home'); };
     $('button', this.modal).focus({ preventScroll: true });
   }
   private ask(q: string, yes: string, ok: () => void) {

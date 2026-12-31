@@ -1,4 +1,5 @@
-import { armors, bows, campaign, melees, slotItems, squad, startKit, throwns, type Loadout, type ModeId, type Slot } from '../data';
+import type { Brawl } from '../game/match';
+import { arenas, armors, balance, bows, campaign, melees, slotItems, squad, startKit, throwns, type Loadout, type ModeId, type Slot } from '../data';
 
 export interface Settings { quality: 0 | 1 | 2; sfx: number; music: number; arrows: boolean; numbers: boolean; level: 'balanced' | 'classic'; btnSize: number; btnAlpha: number; haptic: boolean; lang: 'tr' | 'en' }
 export interface Save {
@@ -6,13 +7,21 @@ export interface Save {
   team: Loadout[];          // 0 = kahraman, sonra yoldaşlar
   wardrobe: string[];       // maçta geçilecek zırhlar
   best: Record<ModeId, number>; seen: string[]; set: Settings;
+  forge: Record<string, number>;   // ocakta dövülen parçaların seviyesi (0-5)
+  dyes: Record<string, string>;    // zırh -> boya rengi
+  cleared2: number;                // Demir Kupa'da geçilen bölüm
+  brawl: Brawl;                    // serbest kapışmanın son ayarı
 }
+/** Boyahane: renk ve fiyat. İlki zırhın kendi rengidir. */
+export const DYE_LIST: { id: string; col: string; price: number }[] = [{ id: 'dNone', col: '', price: 0 }, { id: 'dMadder', col: '#9c3a32', price: 90 }, { id: 'dWoad', col: '#3a5f8a', price: 90 }, { id: 'dMoss', col: '#5c7a44', price: 90 }, { id: 'dOchre', col: '#c08f38', price: 140 }, { id: 'dPlum', col: '#6d3d6e', price: 200 }, { id: 'dTeal', col: '#2f7f7c', price: 200 }, { id: 'dBone', col: '#ddd2b6', price: 260 }, { id: 'dSoot', col: '#3a3638', price: 320 }];
+/** Serbest kapışma düzenleri: her takımın kişi sayısı. */
+export const FORMATS = [[1, 1], [1, 1, 1], [1, 1, 1, 1], [2, 2], [1, 2, 2], [2, 2, 2], [3, 3], [2, 2, 2, 2]];
 const KEY = 'ors.save', BAK = 'ors.save.bak', DB = 'ors';
 const weak = () => (navigator.hardwareConcurrency || 4) <= 4;
 export function freshSave(): Save {
   const team = [startKit.hero, ...squad.map((s) => s.gear)].map((g) => ({ ...g })), owned: Record<string, number> = {};
   for (const g of team) for (const k of ['armor', 'melee', 'bow'] as const) owned[g[k]] = (owned[g[k]] ?? 0) + 1;
-  return { v: 2, gold: startKit.gold, cleared: 0, owned, stock: { ...startKit.stock }, boosts: [...startKit.boosts], team, wardrobe: [startKit.hero.armor], best: { paladin: 0, archer: 0, king: 0 }, seen: [], set: { quality: weak() ? 1 : 2, sfx: 0.8, music: 0.5, arrows: true, numbers: true, level: 'balanced', btnSize: 1, btnAlpha: 0.85, haptic: true, lang: 'tr' } };
+  return { v: 2, gold: startKit.gold, cleared: 0, owned, stock: { ...startKit.stock }, boosts: [...startKit.boosts], team, wardrobe: [startKit.hero.armor], best: { paladin: 0, archer: 0, king: 0 }, seen: [], forge: {}, dyes: {}, cleared2: 0, brawl: { arena: 'tourney', sizes: [1, 1, 1], goal: 5, skill: 0.45 }, set: { quality: weak() ? 1 : 2, sfx: 0.8, music: 0.5, arrows: true, numbers: true, level: 'balanced', btnSize: 1, btnAlpha: 0.85, haptic: true, lang: 'tr' } };
 }
 const num = (x: unknown, a: number, b: number, d: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(b, Math.max(a, x)) : d);
 /** Bozuk, eski ya da elle değiştirilmiş kaydı güvenli hale getirir; anlaşılmayan alan varsayılana döner. */
@@ -29,6 +38,10 @@ export function cleanSave(raw: unknown): Save | null {
   if (!d.wardrobe.includes(d.team[0].armor)) d.wardrobe = [d.team[0].armor, ...d.wardrobe].slice(0, 3);
   if (r.best) for (const k of ['paladin', 'archer', 'king'] as const) d.best[k] = Math.floor(num(r.best[k], 0, 1e6, 0));
   if (Array.isArray(r.seen)) d.seen = r.seen.filter((x) => typeof x === 'string').slice(0, 40);
+  if (r.forge && typeof r.forge === 'object') for (const [k, v] of Object.entries(r.forge)) if (ids.has(k)) { const n = Math.floor(num(v, 0, balance.forge.max, 0)); if (n) d.forge[k] = n; }
+  if (r.dyes && typeof r.dyes === 'object') for (const [k, v] of Object.entries(r.dyes)) if (ok('armor', k) && DYE_LIST.some((x) => x.col === v)) d.dyes[k] = v;
+  d.cleared2 = d.cleared >= campaign.length ? Math.floor(num(r.cleared2, 0, campaign.length, 0)) : 0;
+  const b = r.brawl as Partial<Brawl> | undefined; if (b && typeof b === 'object') { if (arenas.some((a) => a.id === b.arena)) d.brawl.arena = b.arena!; if (Array.isArray(b.sizes) && FORMATS.some((f) => f.join() === b.sizes!.join())) d.brawl.sizes = [...b.sizes]; d.brawl.goal = Math.floor(num(b.goal, 3, 15, 5)); d.brawl.skill = num(b.skill, 0.1, 0.9, 0.45); }
   const s = r.set as Partial<Settings> | undefined;
   if (s) { const o = d.set; o.quality = num(s.quality, 0, 2, o.quality) as 0; o.sfx = num(s.sfx, 0, 1, o.sfx); o.music = num(s.music, 0, 1, o.music); o.btnSize = num(s.btnSize, 0.7, 1.4, 1); o.btnAlpha = num(s.btnAlpha, 0.25, 1, 0.85); for (const k of ['arrows', 'numbers', 'haptic'] as const) if (typeof s[k] === 'boolean') o[k] = s[k]!; if (s.level === 'classic') o.level = 'classic'; if (s.lang === 'en') o.lang = 'en'; }
   return d;
@@ -60,6 +73,10 @@ export class SaveManager {
     if (slot === 'thrown') this.data.stock[id] = (this.data.stock[id] ?? 0) + throwns.find((t) => t.id === id)!.pack; else this.data.owned[id] = (this.data.owned[id] ?? 0) + 1;
     this.write(); return true;
   }
+  /** Bir sonraki dövme seviyesinin fiyatı; en üstteyse null. */
+  forgeCost(slot: Slot, id: string): number | null { const n = this.data.forge[id] ?? 0, F = balance.forge; if (slot === 'thrown' || n >= F.max) return null; return Math.round(Math.max(F.floor * (n + 1), slotItems[slot].find((x) => x.id === id)!.price * F.cost[n]) / 10) * 10; }
+  forgeUp(slot: Slot, id: string) { const c = this.forgeCost(slot, id); if (c === null || (this.data.owned[id] ?? 0) < 1 || !this.spend(c)) return false; this.data.forge[id] = (this.data.forge[id] ?? 0) + 1; this.write(); return true; }
+  dye(id: string, col: string) { const d = DYE_LIST.find((x) => x.col === col); if (!d || (this.data.dyes[id] ?? '') === col || !this.spend(d.price)) return false; if (col) this.data.dyes[id] = col; else delete this.data.dyes[id]; this.write(); return true; }
   equip(who: number, slot: Slot, id: string): boolean {
     if (slot !== 'thrown' && this.free(id, who) < 1) return false; const g = this.data.team[who], old = g[slot]; g[slot] = id;
     if (who === 0 && slot === 'armor') { const w = this.data.wardrobe; if (!w.includes(id)) { const i = w.indexOf(old); if (i >= 0 && w.length >= 3) w[i] = id; else w.push(id); } this.data.wardrobe = w.slice(0, 3); }

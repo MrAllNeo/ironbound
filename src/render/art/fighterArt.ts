@@ -8,8 +8,14 @@ export type PartSet = Record<string, Part>;
 const STEEL = '#a4abb2', IRON = '#7d838b', LEATHER = '#77492c', LEATHER_D = '#4e2f21', BRASS = '#c1974a', LINEN = '#dfd0ac', WOOD = '#946239';
 export const TEAM: Record<Team, { cloth: string; deep: string; trim: string }> = {
   blue: { cloth: '#3b6592', deep: '#274566', trim: '#e2d4ae' }, red: { cloth: '#a63a31', deep: '#70231f', trim: '#e6cf9c' },
+  gold: { cloth: '#c9922e', deep: '#8a5d1c', trim: '#fbeecb' }, green: { cloth: '#4f7d43', deep: '#32552c', trim: '#e6dfae' },
 };
 
+/** Boyahanede boyanmış zırh: kumaş rengi tam tutar, çelik yalnız tonunu alır. */
+export function dyed(a: Armor, col: string): Armor {
+  if (!col) return a; const k = a.look.base === 'plate' ? 0.5 : a.look.base === 'mail' ? 0.45 : 0.82, L = a.look;
+  return { ...a, look: { ...L, main: mix(L.main, col, k), sleeve: mix(L.sleeve, col, k * (L.base === 'tunic' ? 0.35 : 0.8)), trouser: L.base === 'plate' ? mix(L.trouser, col, k * 0.8) : L.trouser } };
+}
 /** Zırhın çizim tarifi: items.json içindeki `look`. */
 export interface Look { base: 'tunic' | 'padded' | 'mail' | 'plate'; main: string; sleeve: string; trouser: string; boot: string; helm: string; cloth: 'scarf' | 'cape'; extra: string[] }
 export interface Face { skin: string; shade: string; hair: string; style: string; eye: string; beard: number }

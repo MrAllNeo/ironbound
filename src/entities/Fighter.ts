@@ -1,13 +1,14 @@
-import { armorOf, balance, boosts, bowOf, meleeOf, swings, thrownOf, throwns, type Armor, type Bow, type Loadout, type Melee, type Team, type Thrown, type Zone } from '../data';
+import { armorOf, balance, boosts, bowOf, meleeOf, swings, thrownOf, throwns, type Armor, type Bow, type Loadout, type Melee, type MoveId, type Team, type Thrown, type Zone } from '../data';
 import { approach, clamp, moveTo } from '../core/math';
 import { clearPresses, emptyCommand, type Command } from '../input/Command';
 import type { World } from '../core/World';
+import type { Body, Surface } from '../core/Terrain';
 import { Bones } from './Skeleton';
 import { solvePose } from './Pose';
 import { Ragdoll } from './Ragdoll';
 
 export type Mode = 'melee' | 'bow';
-export interface SwingState { id: string; t: number; time: number; done: boolean; hit: Set<Fighter>; pierced: Set<Fighter>; tipX: number; tipY: number; fresh: boolean }
+export interface SwingState { id: string; t: number; time: number; done: boolean; hit: Set<Fighter>; pierced: Set<Fighter>; tipX: number; tipY: number; fresh: boolean; wave: number; move: MoveId | null; beat: number }
 const P = balance.physics, F = balance.fighter;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -20,20 +21,24 @@ export interface Role {
   wardrobe?: string[];                  // maçta geçilebilecek zırhlar (yalnız oyuncu)
   kits?: number[];                      // satın alınmış güçlendirmeler
   block?: number;                       // kalkan şansı çarpanı
+  forge?: Record<string, number>;       // ocakta güçlendirilmiş parçaların seviyesi
+  dye?: string;                         // zırhın boyası (renk)
+  dyes?: Record<string, string>;        // maçta zırh değişince kullanılacak boyalar
 }
 export type BoostId = (typeof boosts)[number]['id'];
 
-export class Fighter {
+export class Fighter implements Body {
   x = 0; y = 0; px = 0; py = 0; vx = 0; vy = 0; dir = 1;
   hp: number; maxHp: number; alive = true; score = 0; deaths = 0; lives: number; fadeAt = 2; gone = false;
   readonly face: string; readonly boost: Record<BoostId, number> = { armorUp: 0, hitUp: 0, damageUp: 0 }; armorT = 0;
   armor!: Armor; melee!: Melee; bow!: Bow; thrown!: Thrown;
   ammo: Record<string, number> = {};
   mode: Mode = 'melee';
-  grounded = true; ground = 0;
+  grounded = true; ground = 0; on: Surface | null = null; drop = 0; floorY = 0; tilt = 0;
   swing: SwingState | null = null;
   guard = 0;            // doğuş koruması (sn)
   stun = 0; dead = 0;
+  openT = 0; riposteT = 0; bleedT = 0; bleedK = 0; bleedBy: Fighter | null = null; lastHit: Fighter | null = null; lastHitT = 0; burnT = 0; rush = 0; slip = false;
   readonly bones = new Bones();
   readonly rag = new Ragdoll();
   readonly cmd: Command = emptyCommand();
@@ -43,7 +48,7 @@ export class Fighter {
   hurt = 0; private hurtV = 0; squash = 0; private squashV = 0; shieldKick = 0; localAim = 0;
 
   private combo = 0; private comboT = 0; private rest = 0; private lift = 0; private swapT = 0; private queued = false; private drawing = false;
-  private coyote = 0; private drop = 0; private want = { attack: 0, jump: 0, swap: 0, throw: 0 };
+  private coyote = 0; private want = { attack: 0, jump: 0, swap: 0, throw: 0 };
   private lastStep = 0;
 
   constructor(readonly name: string, readonly team: Team, gear: Loadout, readonly role: Role = {}) {
@@ -59,6 +64,7 @@ export class Fighter {
   spend(id: string, n: number) { this.ammo[id] -= n; const p = this.role.pool; if (p) p[id] = Math.max(0, (p[id] ?? 0) - n); }
 
   spawn(x: number, dir: number, y = 0, guard = 0) {
+    this.on = null; this.drop = this.tilt = 0; this.floorY = y; this.openT = this.riposteT = this.bleedT = this.lastHitT = this.burnT = this.rush = 0; this.lastHit = null;
     this.x = this.px = x; this.y = this.py = this.ground = y; this.vx = this.vy = 0; this.dir = dir;
     this.hp = this.maxHp; this.alive = true; this.dead = 0; this.guard = guard; this.mode = this.role.only ?? 'melee'; this.gone = false; this.armorT = 0;
     this.swing = null; this.stun = this.hurt = this.hurtV = this.squash = this.squashV = this.drawT = this.rest = this.bowT = this.crouchT = this.airT = 0;
@@ -76,22 +82,28 @@ export class Fighter {
     k[i]--; this.boost[b.id] = b.time; w.bus.emit('boost', { who: this, id: b.id });
   }
   private up(id: BoostId) { return this.boost[id] > 0 ? boosts.find((b) => b.id === id)!.value : 0; }
-  get blockChance() { return this.armor.shield.block * (this.role.block ?? 1); }
-  get defense() { return this.armor.defense * (this.up('armorUp') || 1); }
+  /** Üstündeki zırhın boyası. */
+  get dye() { return this.role.dyes ? this.role.dyes[this.armor.id] ?? '' : this.role.dye ?? ''; }
+  get blockChance() { return this.swing?.move === 'charge' ? 1 : this.armor.shield.block * (this.role.block ?? 1); }
+  private level(id: string) { return 1 + (this.role.forge?.[id] ?? 0) * balance.forge.perLevel; }
+  /** Ocakta dövülmüş silahın keskinliği. */
+  edge(by: 'melee' | 'arrow') { return this.level(by === 'melee' ? this.melee.id : this.bow.id); }
+  get defense() { return this.armor.defense * this.level(this.armor.id) * (this.up('armorUp') || 1); }
   get extraHit() { return this.up('hitUp'); }
   get power() { return (this.role.power ?? 1) * (this.up('damageUp') || 1); }
   get speed() { return balance.speed[this.armor.speed]; }
   /** Kalkan otomatik bloklar; ama yay eldeyken ve silah savrulurken kapalıdır. */
   get shieldUp() {
     const [a, b] = balance.block.off;
-    return this.alive && this.mode === 'melee' && this.bowT < 0.4 && !(this.swing && this.swing.t > a && this.swing.t < b);
+    if (this.swing?.move === 'charge') return this.alive;
+    return this.alive && this.mode === 'melee' && this.bowT < 0.4 && this.openT <= 0 && !(this.swing && this.swing.t > a && this.swing.t < b);
   }
   worldX(lx: number) { return this.x + lx * this.dir; }
   worldY(ly: number) { return this.y + ly; }
 
   step(dt: number, w: World) {
     this.px = this.x; this.py = this.y; this.time += dt;
-    if (!this.alive) { this.dead += dt; this.rag.step(dt, 0); this.rag.write(this.bones); clearPresses(this.cmd); return; }
+    if (!this.alive) { this.dead += dt; this.rag.step(dt, (lx, ly) => w.terrain.floorUnder(this.worldX(lx), this.y + ly) - this.y); this.rag.write(this.bones); clearPresses(this.cmd); return; }
     const c = this.cmd, want = this.want;
     // Basışlar kısa süre akılda kalır: hareket bitmeden basılan tuş boşa gitmez.
     if (c.attackHit) want.attack = F.buffer; if (c.jump) want.jump = F.buffer; if (c.swap) want.swap = F.buffer; if (c.throw) want.throw = F.buffer;
@@ -109,6 +121,7 @@ export class Fighter {
     for (const k of ['attack', 'jump', 'swap', 'throw'] as const) want[k] = Math.max(0, want[k] - dt);
     this.guard = Math.max(0, this.guard - dt); this.stun = Math.max(0, this.stun - dt); this.comboT = Math.max(0, this.comboT - dt);
     this.rest = Math.max(0, this.rest - dt); this.swapT = Math.max(0, this.swapT - dt); this.drop = Math.max(0, this.drop - dt);
+    this.slip = w.slippery(this); if (this.rush > 0) { this.rush -= dt; if (this.rush <= 0) { this.stun = 0; this.want.attack = F.buffer; } }
     const free = this.stun <= 0;
 
     this.move(dt, w, free);
@@ -121,39 +134,27 @@ export class Fighter {
   }
 
   private move(dt: number, w: World, free: boolean) {
-    const c = this.cmd, crouch = c.crouch && this.grounded && free;
+    const c = this.cmd, crouch = c.crouch && this.grounded && free && !this.swing?.move;
     let top = this.speed * (crouch ? P.crouchSpeed : 1);
-    if (this.drawing) top *= 0.62; else if (this.swing) top *= 0.72;
-    const m = free ? clamp(c.move, -1, 1) : 0;
-    if (m * this.dir < 0) top *= P.backpedal;
-    const goal = m * top, acc = this.grounded ? (Math.abs(goal) > 1 ? P.accel : P.friction) : P.airAccel;
+    if (this.drawing) top *= 0.62; else if (this.swing) top *= this.swing.move === 'spin' ? 1.15 : 0.72;
+    const m = free ? clamp(c.move, -1, 1) : 0, wild = this.swing?.move === 'charge' || this.swing?.move === 'leap'; // koşu ve sıçrayışta yön değiştiremez
+    if (m * this.dir < 0 && this.swing?.move !== 'spin') top *= P.backpedal;
+    const goal = m * top, acc = (this.grounded ? (Math.abs(goal) > 1 ? P.accel : P.friction) : P.airAccel) * (this.slip ? P.slip : 1);
     // Savrulma sırasında hızı anında öldürme, itilme hissi kalsın.
-    this.vx = moveTo(this.vx, goal, acc * dt * (free ? 1 : 0.3));
+    if (!wild) this.vx = moveTo(this.vx, goal, acc * dt * (free ? 1 : 0.3));
     this.coyote = this.grounded ? P.coyote : Math.max(0, this.coyote - dt);
-    if (this.want.jump > 0 && free && this.coyote > 0) {
+    if (this.want.jump > 0 && free && this.coyote > 0 && !this.swing?.move) {
       this.want.jump = 0;
-      if (c.crouch && this.grounded && this.ground < 0) { this.drop = P.dropTime; this.grounded = false; this.coyote = 0; }
-      else { this.vy = -P.jump; this.grounded = false; this.coyote = 0; this.squashV = -5; w.bus.emit('jump', { who: this }); }
+      if (c.crouch && this.grounded && this.on?.kind === 'plank') { this.drop = P.dropTime; this.grounded = false; this.on = null; this.coyote = 0; }
+      else { this.vy = -P.jump; this.grounded = false; this.on = null; this.coyote = 0; this.squashV = -5; w.bus.emit('jump', { who: this }); }
     }
     const crouchTo = crouch ? 1 : 0;
     this.crouchT = approach(this.crouchT, crouchTo, 18, dt);
-    if (this.grounded) {
-      const p = w.floorAt(this.x, this.y, this.drop > 0);
-      if (p === null || p > this.y + 1) this.grounded = false; else this.ground = p;
-    }
-    if (!this.grounded) this.vy = Math.min(P.maxFall, this.vy + P.gravity * dt);
-    const oy = this.y;
-    this.x = clamp(this.x + this.vx * dt, 40, w.arena.width - 40);
-    if (!this.grounded) {
-      this.y += this.vy * dt;
-      if (this.vy >= 0) {
-        const f = w.landing(this.x, oy, this.y, this.drop > 0);
-        if (f !== null) {
-          const sp = this.vy; this.y = f; this.vy = 0; this.grounded = true; this.ground = f; this.squashV = clamp(sp / 130, 1, 7);
-          w.bus.emit('land', { who: this, speed: sp });
-        }
-      }
-    }
+    const sp = w.terrain.move(this, dt);
+    if (sp >= 0) { this.squashV = clamp(sp / 130, 1, 7); w.bus.emit('land', { who: this, speed: sp }); }
+    if (this.grounded) this.ground = this.y;
+    this.tilt = approach(this.tilt, this.grounded && this.on ? w.terrain.slope(this.on, this.x) * this.dir : 0, 16, dt);
+    this.floorY = this.grounded ? this.y : w.terrain.floorUnder(this.x, this.y - 2);
   }
   private turn() {
     if (this.swing || this.stun > 0) return;
@@ -184,19 +185,20 @@ export class Fighter {
       w.bus.emit('swing', { who: this, heavy: m.heavy });
     }
   }
-  private begin(id: string, time: number) {
-    this.swing = { id, t: 0, time, done: false, hit: new Set(), pierced: new Set(), tipX: 0, tipY: 0, fresh: true };
+  /** time: silahın vuruş süresi; hareketin kendi çarpanı ya da sabit süresi varsa o geçer. */
+  begin(id: string, time: number, move: MoveId | null = null) {
+    const d = swings[id]; this.swing = { id, t: 0, time: d.time ?? time * (d.slow ?? 1), wave: 0, move, beat: 0, done: false, hit: new Set(), pierced: new Set(), tipX: 0, tipY: 0, fresh: true };
   }
   private updateSwing(dt: number, w: World) {
     const s = this.swing; if (!s) return;
     const old = s.t, def = swings[s.id];
     s.t += dt / s.time;
-    if (old < 0.3 && s.t >= 0.3 && this.grounded) this.vx += this.dir * def.step;
+    if (old < 0.3 && s.t >= 0.3 && this.grounded && def.step) this.vx += this.dir * def.step;
     if (s.id === 'throw' && !s.done && s.t >= def.hit[0]) { s.done = true; w.launchThrown(this); }
     if (s.t >= 1) { this.swing = null; this.comboT = 0.4; }
   }
   /** Vuruş yarıda kesilir (blok ya da darbe). */
-  interrupt() { if (this.swing) this.swing.t = Math.max(this.swing.t, 0.72); this.drawing = this.queued = false; this.drawT = 0; }
+  interrupt() { if (this.swing?.move) return; if (this.swing) this.swing.t = Math.max(this.swing.t, 0.72); this.drawing = this.queued = false; this.drawT = 0; }
   cancel() { this.swing = null; this.drawing = this.queued = false; this.drawT = 0; }
 
   private updateBow(dt: number, w: World, free: boolean) {

@@ -52,6 +52,15 @@ export class Sfx {
       case 'boost': for (const [f, dl] of [[392, 0], [587, 0.07], [784, 0.14]]) this.tone(0.24, 0.3, f, f * 1.01, x, 'triangle', dl); this.hiss(0.16, 0.12, 0.3, 900, 4200, 1.4, x); break;
       case 'vanish': this.hiss(0.16, 0.08, 0.3, 700, 3600, 1.6, x); this.tone(0.12, 0.34, 420, 1250, x); break;
       case 'teleport': this.hiss(0.2, 0.05, 0.4, 3800, 600, 1.4, x); this.tone(0.16, 0.4, 1250, 330, x); this.tone(0.12, 0.5, 660, 655, x, 'triangle', 0.06); break;
+      case 'snap': this.hiss(0.4, 0.002, 0.09, 2600 * r, 900, 1.4, x); this.tone(0.3, 0.1, 420 * r, 160, x, 'triangle'); break;
+      case 'crack': for (let i = 0; i < 4; i++) this.hiss(0.3, 0.001, 0.035, (900 + i * 320) * r, 500, 2.4, x, 'bandpass', i * 0.045); break;
+      case 'crash': this.tone(0.8, 0.26, 120 * r, 34, x); this.hiss(0.6, 0.002, 0.2, 1500 * r, 300, 0.7, x); for (const [f, dl] of [[540, 0.02], [860, 0.07], [390, 0.12]]) this.tone(0.14, 0.18, f * r, f * r * 0.9, x, 'triangle', dl); break;
+      case 'shatter': this.hiss(0.5, 0.001, 0.16, 5200 * r, 2200, 0.9, x); for (const [f, dl] of [[2600, 0], [3400, 0.03], [2100, 0.07], [4100, 0.1]]) this.tone(0.1, 0.16, f * r, f * r * 0.97, x, 'triangle', dl); break;
+      case 'splash': this.hiss(0.45, 0.01, 0.26, 1100 * r, 420, 0.8, x); this.tone(0.3, 0.16, 260 * r, 90, x); break;
+      case 'fire': this.hiss(0.4, 0.08, 0.6, 700 * r, 260, 0.6, x, 'lowpass'); this.hiss(0.2, 0.04, 0.35, 2400 * r, 1200, 0.8, x); break;
+      case 'quake': this.tone(0.95, 0.42, 84 * r, 28, x); this.hiss(0.5, 0.004, 0.36, 420, 90, 0.7, x, 'lowpass'); break;
+      case 'omen': this.tone(0.3, 0.3, 196 * r, 262 * r, x, 'sawtooth'); this.tone(0.24, 0.34, 98, 131, x, 'triangle'); break;
+      case 'roar': this.tone(0.5, 0.6, 150 * r, 70, x, 'sawtooth'); this.hiss(0.36, 0.05, 0.55, 520 * r, 200, 1.1, x); break;
       case 'coin': for (const [f, dl] of [[1870, 0], [2490, 0.05]]) this.tone(0.14, 0.16, f * r, f * r, x, 'triangle', dl); break;
       case 'win': for (const [f, dl] of [[294, 0], [392, 0.14], [494, 0.28], [587, 0.42], [784, 0.6]]) { this.tone(0.18, 0.5, f, f, 0, 'sawtooth', dl); this.tone(0.2, 0.5, f, f, 0, 'triangle', dl); } this.hiss(0.14, 0.4, 1.2, 900, 1400, 0.6, 0); break;
       case 'lose': for (const [f, dl] of [[330, 0], [294, 0.2], [262, 0.4], [196, 0.64]]) this.tone(0.22, 0.6, f, f * 0.99, 0, 'triangle', dl); break;

@@ -61,6 +61,7 @@ function thrownPart(a: ThrownArt): Part {
   }
 }
 export const weaponParts: PartSet = {
+  flask: { box: [-13, -16, 26, 32], draw: (p) => { p.shape('M-4,-9 L-4,-14 L4,-14 L4,-9 C13,-4 13,12 0,13 C-13,12 -13,-4 -4,-9Z', '#b76aa6', { sh: 3, hi: 1.6 }); p.shape('M-5,-15 L5,-15 L5,-11 L-5,-11Z', '#8d5c35', { sh: 1, line: 1.2 }); p.line('M-7,2 C-3,5 3,5 7,2', 1.4, '#ffffff', 0.7); } },
   ...Object.fromEntries(melees.map((m) => [m.id, meleePart(m.art, m.length)])),
   ...Object.fromEntries(bows.map((b) => [`${b.id}Limb`, limbPart(b.art)])),
   ...Object.fromEntries(throwns.map((t) => [t.id, thrownPart(t.art)])),

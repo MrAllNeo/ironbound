@@ -33,8 +33,10 @@ export class Ragdoll {
       q.ox = q.x - (vx * 0.6 + push * hit) * dt; q.oy = q.y - (vy * 0.5 - Math.abs(push) * hit * 0.28) * dt;
     });
   }
-  /** floor: ayak hizasına göre yerel zemin yüksekliği. */
-  step(dt: number, floor: number) {
+  private lim = NAMES.map(() => 0);
+  /** floor: yerel (x, y) noktasının altındaki zemin; beden yokuşa ve basamağa göre yatar. */
+  step(dt: number, floor: (x: number, y: number) => number) {
+    this.p.forEach((q, i) => (this.lim[i] = floor(q.x, q.y - 14) - RADIUS[i]));
     const g = balance.physics.gravity * 0.8 * dt * dt;
     for (let i = 0; i < this.p.length; i++) {
       const q = this.p[i], vx = (q.x - q.ox) * 0.996, vy = (q.y - q.oy) * 0.996;
@@ -55,7 +57,7 @@ export class Ragdoll {
       this.bend(I.hip, I.kneeN, I.ankleN, -1); this.bend(I.hip, I.kneeF, I.ankleF, -1);
       this.bend(I.neck, I.elbowN, I.handN, 1); this.bend(I.neck, I.elbowF, I.handF, 1);
       for (let i = 0; i < this.p.length; i++) {
-        const q = this.p[i], lim = floor - RADIUS[i];
+        const q = this.p[i], lim = this.lim[i];
         if (q.y > lim) { q.y = lim; q.ox += (q.x - q.ox) * 0.13; if (q.oy < q.y) q.oy = q.y; }
       }
     }

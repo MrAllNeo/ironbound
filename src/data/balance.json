@@ -13,7 +13,8 @@
   "backpedal": 0.78,
   "crouchSpeed": 0.38,
   "coyote": 0.09,
-  "dropTime": 0.2
+  "dropTime": 0.2,
+  "slip": 0.13
  },
  "speed": {
   "verySlow": 185,
@@ -86,8 +87,8 @@
   "finishDelay": 1.6
  },
  "camera": {
-  "view": 640,
-  "viewSmall": 540,
+  "view": 700,
+  "viewSmall": 590,
   "smallHeight": 460,
   "groundRoom": 116,
   "lead": 0.34,
@@ -150,5 +151,33 @@
   "loseShare": 0.35,
   "replayShare": 0.55,
   "modeKill": 7
+ },
+ "trait": {
+  "open": 1.4,
+  "riposte": 1.1,
+  "counter": 1.5,
+  "backstab": 1.7,
+  "pierce": 0.45,
+  "daze": 0.5,
+  "brace": 1.4,
+  "bleed": 2.8
+ },
+ "forge": {
+  "max": 5,
+  "perLevel": 0.05,
+  "cost": [
+   0.35,
+   0.6,
+   0.95,
+   1.4,
+   2.0
+  ],
+  "floor": 60,
+  "round2": {
+   "hp": 1.25,
+   "skill": 0.1,
+   "power": 1.1,
+   "reward": 1.7
+  }
  }
 }

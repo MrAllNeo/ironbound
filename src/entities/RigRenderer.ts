@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { approach, clamp, lerp, type Vec } from '../core/math';
-import { armorParts, hairShown, type PartSet } from '../render/art/fighterArt';
+import { armorParts, dyed, hairShown, type PartSet } from '../render/art/fighterArt';
 import { faces } from '../data';
 import { INK, Pen } from '../render/art/Pen';
 import { buildAtlas } from '../render/art/Atlas';
@@ -15,7 +15,7 @@ const star = (col: string) => ({ box: [-11, -11, 22, 22] as [number, number, num
   p.shape(q, col, { sh: 1.6, hi: 1.2, line: 1.8 });
 } });
 export const uiParts: PartSet = {
-  blue: star('#4f8fd0'), red: star('#d2483a'),
+  blue: star('#4f8fd0'), red: star('#d2483a'), gold: star('#e0a93a'), green: star('#5f9a50'),
   px: { box: [0, -1, 4, 2], draw: (p) => { p.c.fillStyle = '#fff'; p.c.fillRect(0, -1, 4, 2); } },
   shadow: { box: [-40, -10, 80, 20], draw: (p) => { const g = p.c.createRadialGradient(0, 0, 2, 0, 0, 38); g.addColorStop(0, 'rgba(20,12,16,.62)'); g.addColorStop(0.55, 'rgba(20,12,16,.36)'); g.addColorStop(1, 'rgba(20,12,16,0)'); p.c.save(); p.c.scale(1, 0.24); p.c.fillStyle = g; p.c.beginPath(); p.c.arc(0, 0, 38, 0, 7); p.c.fill(); p.c.restore(); } },
 };
@@ -38,19 +38,19 @@ export class RigRenderer {
     this.shadow = scene.add.image(0, 0, w, 'shadow').setScale(1 / ART.scale).setDepth(9);
     this.root = scene.add.container(0, 0).setDepth(10);
     const px = (c: number, a = 1) => scene.add.image(0, 0, w, 'px').setOrigin(0, 0.5).setTint(c).setAlpha(a);
-    const bg = px(0x1d1412, 0.85); this.barLag = px(0xe8d7a8); this.bar = px(f.team === 'blue' ? 0x5b97d4 : 0xd0503f);
+    const bg = px(0x1d1412, 0.85); this.barLag = px(0xe8d7a8); this.bar = px({ blue: 0x5b97d4, red: 0xd0503f, gold: 0xe0a93a, green: 0x6aa85a }[f.team]);
     bg.setPosition(-24, 0).setDisplaySize(48, 7); this.barLag.setPosition(-22.5, 0); this.bar.setPosition(-22.5, 0);
     this.tag = scene.add.container(0, 0, [bg, this.barLag, this.bar, scene.add.image(0, -14, w, f.team).setScale(1 / ART.scale)]).setDepth(14);
     this.dress();
   }
   setTagVisible(v: boolean) { this.tag.setVisible(v); }
   private blade() { return ['sword', 'falchion'].includes(this.f.melee.art.t); }
-  private sig() { const f = this.f; return `${f.armor.id}-${f.team}-${f.face}|${f.melee.id}|${f.bow.id}`; }
+  private sig() { const f = this.f; return `${f.armor.id}-${f.team}-${f.face}${f.dye}|${f.melee.id}|${f.bow.id}`; }
   /** Donanıma göre parça listesini kurar. Sıra = arkadan öne çizim sırası. */
   private dress() {
-    const f = this.f, key = `${f.armor.id}-${f.team}-${f.face}`, L = f.armor.look, hair = hairShown(L), blade = this.blade();
+    const f = this.f, key = `${f.armor.id}-${f.team}-${f.face}${f.dye}`, L = f.armor.look, hair = hairShown(L), blade = this.blade();
     this.look = this.sig();
-    const body = buildAtlas(this.scene, `rig-${key}`, `armor/${f.armor.id}`, armorParts(f.armor, f.team, faces[f.face]), ART.scale), w = weaponAtlas(this.scene);
+    const body = buildAtlas(this.scene, `rig-${key}`, `armor/${f.armor.id}`, armorParts(dyed(f.armor, f.dye), f.team, faces[f.face]), ART.scale), w = weaponAtlas(this.scene);
     this.root.removeAll(true); this.img = {}; this.rope = null;
     const add = (name: string, tex: string, frame: string, tint?: number) => { const i = this.scene.add.image(0, 0, tex, frame).setScale(1 / ART.scale); if (tint) i.setTint(tint); this.root.add(i); this.img[name] = i; return i; };
     // --- arka ---
@@ -156,7 +156,7 @@ export class RigRenderer {
     const hp = f.hp / f.maxHp; this.lag = hp > this.lag ? hp : approach(this.lag, hp, 4, dt);
     this.bar.setDisplaySize(45 * hp, 4); this.barLag.setDisplaySize(45 * this.lag, 4);
     this.tag.setPosition(x + b.head.x * d * 0.6, y - (/none|cap|hood/.test(f.armor.look.helm) ? 212 : 224) + f.crouchT * 38).setAlpha(f.alive ? 1 : clamp(1 - f.dead * 2, 0, 1));
-    const fl = f.alive ? f.ground : f.y; this.shadow.setPosition(x + (f.alive ? 0 : b.hip.x * d), fl + 1).setAlpha(fade * clamp(1 - (fl - y) / 420, 0.25, 1)).setScale((f.alive ? 1 : 1.5) / ART.scale, 1 / ART.scale);
+    const fl = f.alive ? f.floorY : y + b.hip.y + 12; this.shadow.setPosition(x + (f.alive ? 0 : b.hip.x * d), fl + 1).setAlpha(fade * clamp(1 - (fl - y) / 420, 0.25, 1)).setScale((f.alive ? 1 : 1.5) / ART.scale, 1 / ART.scale);
   }
   /** Pelerin/atkı: küçük bir ip simülasyonu, omuza bağlı. */
   private moveCloth(x: number, y: number, dt: number, time: number) {
@@ -178,7 +178,7 @@ export class RigRenderer {
           if (i === 1) { p.x -= dx * m; p.y -= dy * m; } else { a.x += dx * m * 0.5; a.y += dy * m * 0.5; p.x -= dx * m * 0.5; p.y -= dy * m * 0.5; }
           // Kumaş gövdenin önüne geçmesin, yere girmesin
           const lim = (x + (b.hip.x - (cape ? 6 : 3)) * d - p.x) * d; if (f.alive && lim < 0) p.x += lim * d;
-          if (p.y > f.ground - 2) p.y = f.ground - 2;
+          if (p.y > f.floorY - 2) p.y = f.floorY - 2;
         }
       }
     }

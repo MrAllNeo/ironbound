@@ -76,3 +76,16 @@ h1, h2 { font-family: 'Grenze Gotisch', Georgia, serif; font-weight: 700; margin
   .box { padding: 10px 24px 14px; } .box h2 { font-size: 36px; } .score { font-size: 32px; } .acts { margin-top: 8px; grid-auto-flow: column; } .quick { top: calc(38px + var(--t)); } .q { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .hp i { transition: none; } }
+
+/* 2.0: serbest kapışma, ocak, boyahane, dört takım */
+.cards { grid-template-columns: repeat(4, minmax(0, 1fr)); overflow-y: auto; } .cups { width: min(420px, 100%); background: var(--page); } .seg.wrap { flex-wrap: wrap; } .seg.wrap button { flex: 1 0 23%; border: 0 !important; box-shadow: 0 0 0 1px var(--ink); font-variant-numeric: lining-nums; } .info h3 + .seg { margin-bottom: 4px; }
+.what em { font-style: normal; color: var(--brick); font-variant-numeric: lining-nums; } .what .trait { color: var(--blue); font-weight: 600; } .dyes { display: flex; gap: 5px; margin-top: 5px; } .dyes button { width: 34px; height: 34px; flex: none; padding: 0; border: 2px solid var(--ink); border-radius: 50%; background: var(--c); display: grid; place-items: center; } .dyes small { font-size: 12px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; font-variant-numeric: lining-nums; } .dyes [aria-pressed='true'] { box-shadow: 0 0 0 2.5px var(--page), 0 0 0 5px var(--brick); } .dyes :disabled { opacity: .5; }
+.tm { display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 4px; color: #fff; } .tm b { min-width: 18px; } .tm.blue { background: var(--blue); } .tm.red { background: var(--brick); } .tm.gold { background: #a8741c; } .tm.green { background: #47733b; } .plate small { font-size: 16px; }
+.c-blue { color: var(--blue); } .c-red { color: var(--brick); } .c-gold { color: #a8741c; } .c-green { color: #47733b; }
+
+.detail { flex-wrap: wrap; row-gap: 4px; } .detail .acts { flex-wrap: nowrap; } .dyes { width: 100%; margin: 0; }
+@media (max-height: 460px), (max-width: 460px) {
+  .shop { gap: 6px; } .mates button { height: 38px; } .mates canvas { width: 32px; height: 32px; } .tabs button { height: 34px; } .grid button { height: 76px; } .grid canvas { width: 50px; height: 50px; } .detail { min-height: 0; padding-top: 6px; } .what span { font-size: 14px; } .dyes button { width: 30px; height: 30px; } .detail .go, .detail .plain { height: 40px; font-size: 16px; padding: 0 10px; }
+  .brawl .info { gap: 3px; padding: 9px 13px; } .brawl .info h3 { font-size: 17px; } .brawl .seg button { height: 32px; } .brawl .info .go { height: 42px; margin-top: 6px; }
+}
+@media (max-height: 460px), (max-width: 460px) { .brawl .info h3 { font-size: 15px; } .brawl .seg button { height: 28px; } .brawl .info .go { height: 38px; margin-top: 5px; } .brawl .info h3 + .seg { margin-bottom: 1px; } }
